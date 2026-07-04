@@ -158,6 +158,21 @@
     .jp-hours-grid .today { color: var(--acc); font-weight: 600; }
 
     .jp-map { width: 100%; height: 320px; border: 1px solid var(--acc-border); border-radius: 3px; }
+
+    /* Karat selector bar */
+    .jp-karat-bar { display: flex; gap: 0; margin-bottom: 20px; border: 1px solid var(--acc-border); border-radius: 3px; overflow: hidden; }
+    .jp-karat-btn {
+      flex: 1; background: transparent; border: 0; border-right: 1px solid var(--acc-border);
+      color: var(--muted); padding: 10px 0; font-size: 13px; font-weight: 600;
+      letter-spacing: .08em; cursor: pointer; transition: background .15s, color .15s;
+      font-family: inherit;
+    }
+    .jp-karat-btn:last-child { border-right: 0; }
+    .jp-karat-btn:hover { color: var(--white); background: rgba(160,124,59,.06); }
+    .jp-karat-btn.active { background: var(--acc); color: var(--navy2); }
+    @media (max-width: 900px) {
+      .jp-section > div > [style*="grid-template-columns: 1fr 1fr"] { grid-template-columns: 1fr !important; }
+    }
   </style>
 </head>
 <body>

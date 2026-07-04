@@ -5,6 +5,17 @@
    ========================================================= */
 
 const API_BASE = window.API_BASE || 'http://127.0.0.1:4000';
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function trackEvent(event) {
+  const id = getJewellerId();
+  if (!id) return;
+  fetch(`${API_BASE}/api/track`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jeweller_id: id, event }),
+  }).catch(() => {});
+}
 
 function fmt(n)   { return '₹' + Math.round(n).toLocaleString('en-IN'); }
 function dispRate(n) { return (n == null || isNaN(n)) ? '—' : fmt(n); }
@@ -16,7 +27,7 @@ function stars(n) {
 }
 function shareJewellerWA(id) {
   const j = J.find(x => x.id === id); if (!j) return;
-  const url  = `${window.location.origin}/jeweller.html?id=${j.id}`;
+  const url  = j.slug ? `${window.location.origin}/shop/${j.slug}` : `${window.location.origin}/jeweller.html?id=${j.id}`;
   const text = hasRate(j)
     ? `💰 *${j.name}* (${j.area}) — today's gold rate:\n\n` +
       `• 22K: ₹${j.r22g.toLocaleString('en-IN')}/g  (₹${(j.r22g*10).toLocaleString('en-IN')}/10g)\n` +
@@ -24,6 +35,7 @@ function shareJewellerWA(id) {
       (j.making != null ? `• Making: ${j.making}%\n` : '') +
       `\nView live rates: ${url}`
     : `*${j.name}* (${j.area}) — daily rate not yet integrated. Compare verified Ahmedabad jewellers: ${url}`;
+  trackEvent('share');
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
 }
 window.shareJewellerWA = shareJewellerWA;
@@ -52,7 +64,9 @@ function trustOf(j) {
 function getJewellerId() {
   const params = new URLSearchParams(window.location.search);
   const id     = parseInt(params.get('id'), 10);
-  return Number.isFinite(id) ? id : null;
+  if (Number.isFinite(id)) return id;
+  if (window.__JEWELLER_ID__) return window.__JEWELLER_ID__;
+  return null;
 }
 
 async function syncFromDB() {
@@ -76,6 +90,8 @@ async function syncFromDB() {
       j.gst_number   = row.gst_number;
       j.bis_license  = row.bis_license;
       j.verified     = row.verified;
+      j.slug         = row.slug;
+      j.photos       = (row.photos || []).map(p => p.photo_url);
     });
   } catch (_) { /* fall back to J */ }
 }
@@ -86,175 +102,216 @@ function render() {
   const j    = J.find(x => x.id === id);
 
   if (!j) {
-    root.innerHTML = `<div class="jp-card"><h2>Jeweller not found</h2><p style="color:var(--muted)">No jeweller with id ${id}. <a href="index.html" style="color:var(--acc)">Go back</a>.</p></div>`;
-    document.title = 'Not found — Ahmedabad Gold & Silver Rates';
+    root.innerHTML = `<p>Jeweller not found. <a href="index.html" style="color:var(--acc)">Back to rates</a>.</p>`;
+    document.title = 'Not found — Ahmedabad Gold';
     return;
   }
 
-  document.title = `${j.name} — Ahmedabad Gold & Silver Rates`;
+  document.title = `${j.name} — Today's Gold Rate | Ahmedabad Gold`;
+  document.getElementById('crumbName').textContent = j.name;
 
   const trust = trustOf(j);
   const hasR  = hasRate(j);
   const r22t  = hasR ? j.r22g * 10 : null;
   const r24t  = hasR ? j.r24g * 10 : null;
+  const addressLine = j.address_line || j.area || '';
+  const makingStr = (j.making != null && !isNaN(j.making)) ? `${j.making}%` : '—';
 
-  const reviewsHtml = (j.reviews || []).filter(r => r.status === 'approved').length
-    ? j.reviews.filter(r => r.status === 'approved').map(r => `
+  const credBadges = [];
+  if (j.bis_license)  credBadges.push(`<span class="cred-badge cred-gold">BIS Hallmark</span>`);
+  if (j.gst_number)   credBadges.push(`<span class="cred-badge">GST ${esc(j.gst_number)}</span>`);
+  if (j.whatsapp)     credBadges.push(`<a class="cred-badge cred-wa" href="https://wa.me/${j.whatsapp.replace(/[^0-9]/g,'')}" target="_blank" rel="noopener">WhatsApp</a>`);
+  if (j.phone)        credBadges.push(`<a class="cred-badge" href="tel:${j.phone}">Call ${j.phone}</a>`);
+  const credRow = credBadges.length ? `<div class="cred-row">${credBadges.join('')}</div>` : '';
+
+  const approvedReviews = (j.reviews || []).filter(r => r.status === 'approved');
+  const reviewsHtml = approvedReviews.length
+    ? approvedReviews.map(r => `
         <div class="jp-review">
           <div class="jp-review-head">
-            <span class="jp-review-name">
-              ${r.name}
-              ${r.verified ? '<span class="jp-verified-tag">✓ Verified</span>' : ''}
-            </span>
+            <span class="jp-review-name">${esc(r.name)}${r.verified ? '<span class="jp-verified-tag">Verified</span>' : ''}</span>
             <span class="jp-review-date">${r.date}</span>
           </div>
-          <div style="margin-bottom:.35rem">${stars(r.stars)}</div>
-          <div class="jp-review-text">${r.text}</div>
-          ${r.photo ? `<div style="margin-top:.5rem"><img src="${r.photo}" style="width:80px;height:80px;object-fit:cover;border-radius:8px;border:1px solid var(--acc-border)"></div>` : ''}
+          <div style="margin-bottom:6px">${stars(r.stars)}</div>
+          <div class="jp-review-text">${esc(r.text)}</div>
         </div>`).join('')
-    : '<div class="jp-empty">No reviews yet. Be the first to review.</div>';
+    : '<div class="jp-empty">No reviews yet.</div>';
 
-  // ── Credibility badges (from dashboard credibility section)
-  const credBadges = [];
-  if (j.bis_license)  credBadges.push(`<span class="cred-badge cred-gold">⚖ BIS Hallmark Licensed</span>`);
-  if (j.gst_number)   credBadges.push(`<span class="cred-badge">📑 GST ${j.gst_number}</span>`);
-  if (j.whatsapp)     credBadges.push(`<a class="cred-badge cred-wa" href="https://wa.me/${j.whatsapp.replace(/[^0-9]/g,'')}" target="_blank" rel="noopener">💬 WhatsApp</a>`);
-  const credRow = credBadges.length
-    ? `<div class="cred-row">${credBadges.join('')}</div>`
+  const photoGallery = (j.photos || []).length
+    ? `<div class="jp-photos">${j.photos.map(src => `<div class="jp-photo"><img src="${src}" alt="${j.name}" loading="lazy" /></div>`).join('')}</div>`
     : '';
 
-  // ── Photo (shop storefront) — full-width hero above the head
-  const photoHtml = j.photo_url
-    ? `<div class="jp-photo" style="background-image:url(${j.photo_url})"></div>`
-    : '';
-
-  // ── Address line (full, if provided via dashboard)
-  const addressLine = j.address_line || j.area;
+  const hasAddress = j.address || j.mapQuery;
 
   root.innerHTML = `
-    <div class="jp-card">
-      ${photoHtml}
-      <div class="jp-head">
+    <!-- Hero: name + price card side by side -->
+    <div class="jp-hero">
+      <div class="jp-hero-l">
+        <div class="eyebrow">${addressLine ? esc(addressLine).toUpperCase() : 'AHMEDABAD JEWELLER'}</div>
+        <h1 class="jp-name">${esc(j.name)}</h1>
+        ${trust ? `<div style="margin-top:14px">${stars(trust.avg)} <span style="color:var(--white);font-weight:600;font-size:14px">${trust.avg}</span> <span style="color:var(--muted);font-size:12px">(${trust.n} review${trust.n === 1 ? '' : 's'})</span></div>` : ''}
+        <div class="jp-area">${j.about || ''}</div>
+        ${credRow}
+        ${j.rate_url ? `<div style="margin-top:18px;font-size:12.5px;color:var(--muted)">Verified — official rate at <a href="${j.rate_url}" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none;border-bottom:1px solid var(--acc)">${new URL(j.rate_url).hostname}</a></div>` : ''}
+        <div style="margin-top:22px;display:flex;gap:8px;flex-wrap:wrap">
+          <button onclick="shareJewellerWA(${j.id})" class="cred-badge cred-wa" style="cursor:pointer;font-size:12px;padding:8px 16px;border:0;background:rgba(37,211,102,.12);color:#1a8f4a;font-weight:600;letter-spacing:.06em">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="vertical-align:-2px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+            Share rate
+          </button>
+          ${j.active ? '<span class="jp-verified">Active Partner</span>' : ''}
+        </div>
+      </div>
+
+      <!-- Price card with karat selector -->
+      <div class="jp-price-card">
+        ${hasR ? `
+          <div class="jp-karat-bar" id="jpKaratBar">
+            <button class="jp-karat-btn" data-k="24">24K</button>
+            <button class="jp-karat-btn" data-k="22">22K</button>
+            <button class="jp-karat-btn" data-k="18">18K</button>
+            <button class="jp-karat-btn" data-k="14">14K</button>
+          </div>
+          <div id="jpRateDisplay">
+            <!-- filled by switchKarat -->
+          </div>
+          <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--acc-border);display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="lbl">MAKING</div>
+              <div class="val" style="font-size:18px;margin-top:2px">${makingStr}</div>
+            </div>
+            <div style="text-align:right">
+              <div class="lbl">UPDATED</div>
+              <div class="val" style="font-size:15px;margin-top:2px">${j.updated || '—'}</div>
+            </div>
+          </div>
+        ` : `
+          <div class="jp-price-eyebrow">TODAY'S RATE</div>
+          <div style="color:var(--muted);font-size:14px;line-height:1.7;padding:12px 0">
+            Today's rate not yet published.${j.rate_url ? ` <a href="${j.rate_url}" target="_blank" style="color:var(--acc);text-decoration:none">Check official page</a>.` : ' Check back later.'}
+          </div>
+        `}
+      </div>
+    </div>
+
+    <!-- Price trend -->
+    <div class="jp-section" style="padding-top:48px">
+      <div class="jp-section-hd">
+        <div class="num">01</div>
+        <h2>Price trend</h2>
+        <p>Daily 22K rate vs IBJA market reference.</p>
+      </div>
+      <div>
+        <div class="jp-range-bar" id="jpRangeBar">
+          <button class="jp-range-btn" data-range="1w">1W</button>
+          <button class="jp-range-btn active" data-range="1m">1M</button>
+          <button class="jp-range-btn" data-range="3m">3M</button>
+          <button class="jp-range-btn" data-range="1y">1Y</button>
+          <button class="jp-range-btn" data-range="all">All</button>
+          <span class="jp-range-legend">
+            <span class="jp-dot" style="background:#D4AF37"></span> ${j.name}
+            <span class="jp-dot" style="background:#6c7a8c;margin-left:.7rem"></span> IBJA
+          </span>
+        </div>
+        <div id="priceChart" style="width:100%;height:280px"></div>
+        <div id="chartEmpty" style="display:none;color:var(--muted);font-size:13px;font-style:italic;text-align:center;padding:2rem">Chart will populate as rates are published.</div>
+      </div>
+    </div>
+
+    ${photoGallery ? `
+    <!-- Photos -->
+    <div class="jp-section">
+      <div class="jp-section-hd">
+        <div class="num">02</div>
+        <h2>The shop</h2>
+      </div>
+      <div>${photoGallery}</div>
+    </div>` : ''}
+
+    <!-- Hours + Location -->
+    ${(j.hours && j.hours.length) || hasAddress ? `
+    <div class="jp-section">
+      <div class="jp-section-hd">
+        <div class="num">${photoGallery ? '03' : '02'}</div>
+        <h2>Visit</h2>
+        <p>Hours and directions.</p>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;align-items:start">
         <div>
-          <h1 class="jp-name">${j.name}<span class="jp-sym">${j.sym}</span></h1>
-          <div class="jp-area">📍 ${addressLine}${j.phone ? ` · 📞 ${j.phone}` : ''}</div>
-          ${trust ? `<div style="margin-top:.5rem">${stars(trust.avg)} <strong>${trust.avg}</strong> <span style="color:var(--muted);font-size:12px">(${trust.n} verified review${trust.n === 1 ? '' : 's'})</span></div>` : ''}
+          <div style="font-size:10.5px;letter-spacing:.22em;color:var(--acc);font-weight:500;text-transform:uppercase;margin-bottom:14px">Working hours</div>
+          ${hoursHtml(j.hours)}
         </div>
-        ${j.active ? '<span class="jp-verified">✓ Active Partner</span>' : ''}
+        ${hasAddress ? `
+        <div>
+          <div style="font-size:10.5px;letter-spacing:.22em;color:var(--acc);font-weight:500;text-transform:uppercase;margin-bottom:14px">Location</div>
+          ${j.address ? `<p style="color:var(--muted);font-size:13.5px;margin:0 0 12px;line-height:1.6">${j.address}</p>` : ''}
+          <iframe class="jp-map" style="height:240px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+            src="https://www.google.com/maps?q=${encodeURIComponent(j.mapQuery || j.name + ' ' + (j.area || 'Ahmedabad'))}&output=embed"></iframe>
+          <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.mapQuery || j.name + ' ' + (j.area || 'Ahmedabad'))}" target="_blank" style="display:inline-block;margin-top:10px;color:var(--acc);text-decoration:none;font-size:12.5px;letter-spacing:.04em">Open in Maps →</a>
+        </div>` : ''}
       </div>
-      ${credRow}
+    </div>` : ''}
 
-      ${j.rate_url ? `
-      <div style="margin-top:.75rem;padding:.6rem .85rem;background:var(--acc-dim);border:1px solid var(--acc-border);border-radius:8px;font-size:12px">
-        ✓ Verified jeweller — official daily rate published at
-        <a href="${j.rate_url}" target="_blank" rel="noopener" style="color:var(--acc);font-weight:600;text-decoration:none">${new URL(j.rate_url).hostname}</a>
-      </div>` : ''}
-
-      <div style="margin-top:1rem">
-        <button onclick="shareJewellerWA(${j.id})" style="background:#25D366;color:#fff;border:0;padding:.6rem 1.1rem;border-radius:8px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:.5rem;font-size:13px">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-          Share today's rate on WhatsApp
-        </button>
+    <!-- Reviews -->
+    <div class="jp-section">
+      <div class="jp-section-hd">
+        <div class="num">${photoGallery ? (hasAddress ? '04' : '03') : (hasAddress ? '03' : '02')}</div>
+        <h2>Reviews</h2>
+        ${trust ? `<p>${trust.avg} average from ${trust.n} verified review${trust.n === 1 ? '' : 's'}.</p>` : '<p>Be the first to leave a review.</p>'}
       </div>
+      <div>${reviewsHtml}</div>
+    </div>
 
-      ${!hasR ? `
-      <div style="margin-top:1rem;padding:1rem;background:rgba(255,165,0,0.1);border:1px solid rgba(255,165,0,0.3);border-radius:8px;font-size:13px;color:#ffa500">
-        ⚠ Today's daily rate from this jeweller isn't yet integrated into our system. ${j.rate_url ? `Check their official page <a href="${j.rate_url}" target="_blank" rel="noopener" style="color:var(--acc)">here</a>, ` : ''}or call the shop directly.
-      </div>` : ''}
-
-      <div class="jp-rates">
-        <div class="jp-rate">
-          <div class="jp-rate-lbl">22K Gold · per gram</div>
-          <div class="jp-rate-val">${dispRate(j.r22g)}</div>
-          <div class="jp-rate-sub">${dispRate(r22t)} per 10g</div>
+    <!-- Price alert -->
+    <div class="jp-section">
+      <div class="jp-section-hd">
+        <div class="num">${photoGallery ? (hasAddress ? '05' : '04') : (hasAddress ? '04' : '03')}</div>
+        <h2>Price alert</h2>
+        <p>Get notified when gold drops to your target.</p>
+      </div>
+      <div>
+        <div class="jp-alert-form">
+          <select id="jpPurity">
+            <option value="22k">22K</option>
+            <option value="24k">24K</option>
+          </select>
+          <input id="jpPrice" type="number" placeholder="Target ₹/gram" min="5000" max="15000" />
+          <input id="jpEmail" type="email" placeholder="Your email" />
+          <button id="jpSubmit">Notify me →</button>
         </div>
-        <div class="jp-rate">
-          <div class="jp-rate-lbl">24K Gold · per gram</div>
-          <div class="jp-rate-val">${dispRate(j.r24g)}</div>
-          <div class="jp-rate-sub">${dispRate(r24t)} per 10g</div>
-        </div>
-        <div class="jp-rate">
-          <div class="jp-rate-lbl">Making charge</div>
-          <div class="jp-rate-val">${j.making}%</div>
-          <div class="jp-rate-sub">on gold cost</div>
-        </div>
-        <div class="jp-rate">
-          <div class="jp-rate-lbl">Last updated</div>
-          <div class="jp-rate-val" style="font-size:1.2rem">${j.updated}</div>
-          <div class="jp-rate-sub">today</div>
-        </div>
+        <div id="jpMsg" class="jp-msg"></div>
       </div>
-    </div>
-
-    <div class="jp-card">
-      <h3 class="jp-section-title">📷 Shop photos</h3>
-      <div class="jp-photos">
-        ${(j.photos || []).map(src => `
-          <div class="jp-photo" onclick="window.open('${src}', '_blank')"><img src="${src}" alt="${j.name} shop photo" loading="lazy" /></div>
-        `).join('')}
-      </div>
-    </div>
-
-    <div class="jp-cols">
-      <div class="jp-card">
-        <h3 class="jp-section-title">🕒 Working hours</h3>
-        ${hoursHtml(j.hours)}
-      </div>
-      <div class="jp-card">
-        <h3 class="jp-section-title">📍 Find us</h3>
-        <p style="color:var(--muted);font-size:13px;margin:0 0 .75rem">${j.address}</p>
-        <iframe class="jp-map" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
-          src="https://www.google.com/maps?q=${encodeURIComponent(j.mapQuery)}&output=embed"></iframe>
-        <p style="margin:.75rem 0 0"><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.mapQuery)}" target="_blank" style="color:var(--acc);text-decoration:none;font-size:13px">→ Open in Google Maps</a></p>
-      </div>
-    </div>
-
-    <div class="jp-card">
-      <h3 class="jp-section-title">ℹ️ About</h3>
-      <p class="jp-about">${j.about}</p>
-    </div>
-
-    <div class="jp-card">
-      <h3 class="jp-section-title">🔔 Set a price alert for ${j.name}</h3>
-      <p style="color:var(--muted);font-size:13px;margin:0 0 .75rem">We'll email you the moment 22K/24K drops to your target.</p>
-      <div class="jp-alert-form">
-        <select id="jpPurity">
-          <option value="22k">22K</option>
-          <option value="24k">24K</option>
-        </select>
-        <input id="jpPrice" type="number" placeholder="Target price per gram (₹)" min="5000" max="15000" />
-        <input id="jpEmail" type="email" placeholder="Your email" />
-        <button id="jpSubmit">Notify Me →</button>
-      </div>
-      <div id="jpMsg" class="jp-msg"></div>
-    </div>
-
-    <div class="jp-card">
-      <h3 class="jp-section-title">📈 Price trend
-        <span style="font-size:12px;font-weight:400;color:var(--muted);margin-left:.4rem">vs IBJA reference</span>
-      </h3>
-      <div class="jp-range-bar" id="jpRangeBar">
-        <button class="jp-range-btn" data-range="1w">1W</button>
-        <button class="jp-range-btn active" data-range="1m">1M</button>
-        <button class="jp-range-btn" data-range="3m">3M</button>
-        <button class="jp-range-btn" data-range="1y">1Y</button>
-        <button class="jp-range-btn" data-range="all">All</button>
-        <span class="jp-range-legend">
-          <span class="jp-dot" style="background:#D4AF37"></span> ${j.name}
-          <span class="jp-dot" style="background:#6c7a8c;margin-left:.7rem"></span> IBJA 22K
-        </span>
-      </div>
-      <div id="priceChart" style="width:100%;height:280px"></div>
-      <div id="chartEmpty" style="display:none;color:var(--muted);font-size:13px;font-style:italic;text-align:center;padding:1rem">No price history yet — chart will populate as the jeweller updates rates.</div>
-    </div>
-
-    <div class="jp-card">
-      <h3 class="jp-section-title">📋 Verified Reviews</h3>
-      ${reviewsHtml}
     </div>
   `;
 
   document.getElementById('jpSubmit').addEventListener('click', () => submitAlert(j));
+
+  // Karat selector
+  if (hasR) {
+    const karatData = {
+      '24': { purity: '99.9%', perG: j.r24g, per10: j.r24g * 10 },
+      '22': { purity: '91.6%', perG: j.r22g, per10: j.r22g * 10 },
+      '18': { purity: '75.0%', perG: Math.round(j.r24g * 18 / 24), per10: Math.round(j.r24g * 18 / 24) * 10 },
+      '14': { purity: '58.5%', perG: Math.round(j.r24g * 14 / 24), per10: Math.round(j.r24g * 14 / 24) * 10 },
+    };
+    function switchKarat(k) {
+      document.querySelectorAll('.jp-karat-btn').forEach(b => b.classList.toggle('active', b.dataset.k === k));
+      const d = karatData[k];
+      document.getElementById('jpRateDisplay').innerHTML = `
+        <div class="jp-price-eyebrow" style="margin-top:4px">${k} KARAT GOLD · ${d.purity} PURE</div>
+        <div class="jp-price-24">${fmt(d.perG)}<span style="font-size:16px;color:var(--muted);font-weight:400;margin-left:6px">per gram</span></div>
+        <div style="margin-top:12px;display:flex;gap:2rem">
+          <div><div class="lbl">PER 10 GRAMS</div><div class="val" style="margin-top:4px">${fmt(d.per10)}</div></div>
+          <div><div class="lbl">PER 100 GRAMS</div><div class="val" style="margin-top:4px">${fmt(d.perG * 100)}</div></div>
+        </div>
+      `;
+    }
+    switchKarat('24');
+    document.getElementById('jpKaratBar').addEventListener('click', e => {
+      const btn = e.target.closest('.jp-karat-btn');
+      if (btn) switchKarat(btn.dataset.k);
+    });
+  }
+
   renderPriceChart(j.id);
 }
 
@@ -361,6 +418,7 @@ async function submitAlert(j) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to set alert');
+    trackEvent('alert');
     msg.className   = 'jp-msg ok';
     msg.textContent = data.message || 'Alert saved! Check your email for confirmation.';
     document.getElementById('jpPrice').value = '';
@@ -370,4 +428,4 @@ async function submitAlert(j) {
   }
 }
 
-syncFromDB().then(render);
+syncFromDB().then(() => { render(); trackEvent('view'); });

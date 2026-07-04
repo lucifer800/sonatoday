@@ -1,5 +1,7 @@
 const express    = require('express');
 const cors       = require('cors');
+const helmet     = require('helmet');
+const rateLimit  = require('express-rate-limit');
 const multer     = require('multer');
 const path       = require('path');
 const bcrypt     = require('bcryptjs');
@@ -19,6 +21,11 @@ function signSaleId(id) {
                .slice(0, 16);
 }
 
+function makeSlug(name, area) {
+  return [name, area].filter(Boolean).join(' ')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 // ── Alert system ──────────────────────────────────────────────
 const { startAlertChecker }             = require('./alertChecker');
 const { sendPriceAlert, sendConfirmationEmail } = require('./mailer');
@@ -32,14 +39,48 @@ const app = express();
 const PORT = process.env.PORT || 4000;
 
 // ============ MIDDLEWARE ============
-// Development CORS — allow all origins so Live Server (127.0.0.1:5500),
-// file://, and localhost all work without browser CORS errors.
+
+// Security headers (XSS, clickjacking, MIME sniffing, etc.)
+app.use(helmet({
+  contentSecurityPolicy: false,   // we inline scripts; CSP would break them
+  crossOriginEmbedderPolicy: false,
+}));
+
+// CORS — restrict to same-origin in production, allow all in dev
+const isProduction = process.env.NODE_ENV === 'production';
 app.use(cors({
-  origin: true,   // reflect the request origin (works for every localhost variant)
+  origin: isProduction
+    ? (process.env.ALLOWED_ORIGIN || true)
+    : true,
   credentials: true
 }));
-app.use(express.json());
-app.use(express.static('uploads'));
+
+app.use(express.json({ limit: '1mb' }));
+
+// Rate limiters
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { error: 'Too many login attempts. Try again in 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const trackLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: { error: 'Rate limited' },
+});
+
+app.use('/api/', apiLimiter);
+
+// Uploaded files — served under /uploads/ path to avoid route conflicts
+app.use('/uploads', express.static('uploads'));
 
 // ── Open Graph: dynamic share-preview images ──────────────────
 // /api/og-image.png         → homepage card with today's live MCX rate
@@ -62,94 +103,81 @@ app.get('/api/og-image/:id.png', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// ── Open Graph: rewrite jeweller.html meta tags per ?id=N ─────
-// WhatsApp/FB crawlers don't run JS, so we have to inject the
-// per-jeweller og:title / og:description / og:image at request
-// time — by reading the static file, swapping placeholders, and
-// serving the modified HTML. Static handler below never sees it.
-app.get('/jeweller.html', (req, res, next) => {
-  const id = parseInt(req.query.id, 10);
-  if (!Number.isFinite(id)) return next();
+// ── Jeweller profile page — shared renderer for /shop/:slug and
+// legacy /jeweller.html?id=N. Rewrites OG tags, JSON-LD, and
+// canonical so WhatsApp/FB crawlers see per-jeweller metadata.
+function escHtml(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function renderJewellerPage(req, res, next, j) {
   fs.readFile(path.join(__dirname, '..', 'jeweller.html'), 'utf8', (err, html) => {
     if (err) return next();
-    db.get(
-      `SELECT id, name, area, address_line, phone, whatsapp,
-              gst_number, bis_license, photo_url, verified,
-              r22g, r24g, updated
-         FROM jewellers WHERE id = ?`,
-      [id],
-      (e, j) => {
-        if (e || !j) return next();
-        const origin = `${req.protocol}://${req.get('host')}`;
-        const rate22 = j.r22g ? `₹${Math.round(j.r22g).toLocaleString('en-IN')}/g` : '';
-        const title  = `${j.name} — Today's Gold Rate in ${j.area || 'Ahmedabad'} | SonaToday`;
-        const desc   = j.r22g
-          ? `Today's 22K rate: ${rate22} at ${j.name}, ${j.area || 'Ahmedabad'}. Live comparison with 11 other verified Ahmedabad jewellers. 24K, making charge, hours and reviews on one page.`
-          : `${j.name}, ${j.area || 'Ahmedabad'} — verified jeweller on SonaToday. Compare today's 22K and 24K rates with 11 other Ahmedabad shops.`;
-        const image  = `${origin}/api/og-image/${id}.png`;
-        const url    = `${origin}/jeweller.html?id=${id}`;
+    const origin = `${req.protocol}://${req.get('host')}`;
+    const slug   = j.slug || makeSlug(j.name, j.area);
+    const safeName = escHtml(j.name);
+    const safeArea = escHtml(j.area || 'Ahmedabad');
+    const rate22 = j.r22g ? `₹${Math.round(j.r22g).toLocaleString('en-IN')}/g` : '';
+    const title  = `${safeName} — Today's Gold Rate in ${safeArea} | SonaToday`;
+    const desc   = j.r22g
+      ? `Today's 22K rate: ${rate22} at ${safeName}, ${safeArea}. Live comparison with 11 other verified Ahmedabad jewellers. 24K, making charge, hours and reviews on one page.`
+      : `${safeName}, ${safeArea} — verified jeweller on SonaToday. Compare today's 22K and 24K rates with 11 other Ahmedabad shops.`;
+    const image  = `${origin}/api/og-image/${j.id}.png`;
+    const url    = `${origin}/shop/${slug}`;
 
-        // JSON-LD LocalBusiness (JewelryStore) — the biggest single
-        // rich-result win. Feeds Google's local pack and knowledge
-        // panel; also picks up in Bing/DuckDuckGo.
-        const ldParts = [
-          {
-            '@context': 'https://schema.org',
-            '@type': 'JewelryStore',
-            '@id': `${url}#store`,
-            name: j.name,
-            description: desc,
-            url,
-            image: image,
-            telephone: j.whatsapp || j.phone || undefined,
-            address: {
-              '@type': 'PostalAddress',
-              addressLocality: j.area || 'Ahmedabad',
-              addressRegion: 'Gujarat',
-              addressCountry: 'IN',
-              streetAddress: j.address_line || undefined,
-            },
-            areaServed: { '@type': 'City', name: 'Ahmedabad' },
-            priceRange: '₹₹',
-            taxID: j.gst_number || undefined,
-            identifier: j.bis_license ? { '@type': 'PropertyValue', name: 'BIS Hallmark Licence', value: j.bis_license } : undefined,
-            makesOffer: j.r22g ? [{
-              '@type': 'Offer',
-              itemOffered: { '@type': 'Product', name: '22K Gold (per gram)', category: 'Jewellery' },
-              priceCurrency: 'INR',
-              price: Math.round(j.r22g),
-              availability: 'https://schema.org/InStock',
-              validFrom: new Date().toISOString().slice(0, 10),
-            }, ...(j.r24g ? [{
-              '@type': 'Offer',
-              itemOffered: { '@type': 'Product', name: '24K Gold (per gram)', category: 'Jewellery' },
-              priceCurrency: 'INR',
-              price: Math.round(j.r24g),
-              availability: 'https://schema.org/InStock',
-              validFrom: new Date().toISOString().slice(0, 10),
-            }] : [])] : undefined,
-          },
-          {
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Ahmedabad Gold Rates', item: origin + '/' },
-              { '@type': 'ListItem', position: 2, name: 'Jewellers',            item: origin + '/#trust' },
-              { '@type': 'ListItem', position: 3, name: j.name,                 item: url },
-            ],
-          },
-        ];
-        // Strip undefineds so JSON stays clean.
-        const cleanLd = JSON.stringify(ldParts, (_k, v) => v === undefined ? undefined : v);
+    const ldParts = [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'JewelryStore',
+        '@id': `${url}#store`,
+        name: j.name,
+        description: desc,
+        url,
+        image: image,
+        telephone: j.whatsapp || j.phone || undefined,
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: j.area || 'Ahmedabad',
+          addressRegion: 'Gujarat',
+          addressCountry: 'IN',
+          streetAddress: j.address_line || undefined,
+        },
+        areaServed: { '@type': 'City', name: 'Ahmedabad' },
+        priceRange: '₹₹',
+        taxID: j.gst_number || undefined,
+        identifier: j.bis_license ? { '@type': 'PropertyValue', name: 'BIS Hallmark Licence', value: j.bis_license } : undefined,
+        makesOffer: j.r22g ? [{
+          '@type': 'Offer',
+          itemOffered: { '@type': 'Product', name: '22K Gold (per gram)', category: 'Jewellery' },
+          priceCurrency: 'INR',
+          price: Math.round(j.r22g),
+          availability: 'https://schema.org/InStock',
+          validFrom: new Date().toISOString().slice(0, 10),
+        }, ...(j.r24g ? [{
+          '@type': 'Offer',
+          itemOffered: { '@type': 'Product', name: '24K Gold (per gram)', category: 'Jewellery' },
+          priceCurrency: 'INR',
+          price: Math.round(j.r24g),
+          availability: 'https://schema.org/InStock',
+          validFrom: new Date().toISOString().slice(0, 10),
+        }] : [])] : undefined,
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Ahmedabad Gold Rates', item: origin + '/' },
+          { '@type': 'ListItem', position: 2, name: 'Jewellers',            item: origin + '/#trust' },
+          { '@type': 'ListItem', position: 3, name: j.name,                 item: url },
+        ],
+      },
+    ];
+    const cleanLd = JSON.stringify(ldParts, (_k, v) => v === undefined ? undefined : v);
 
-        // Strip any existing og:* / twitter:* / title / canonical /
-        // description that the static file shipped so ours wins.
-        let out = html
-          .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-          .replace(/\s*<meta\s+(?:property|name)="(?:og:[^"]*|twitter:[^"]*|description|robots)"[^>]*>/g, '')
-          .replace(/\s*<link\s+rel="canonical"[^>]*>/g, '');
+    let out = html
+      .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+      .replace(/\s*<meta\s+(?:property|name)="(?:og:[^"]*|twitter:[^"]*|description|robots)"[^>]*>/g, '')
+      .replace(/\s*<link\s+rel="canonical"[^>]*>/g, '');
 
-        const inject = `
+    const inject = `
     <link rel="canonical" href="${url}">
     <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
     <meta name="description" content="${desc}">
@@ -167,17 +195,36 @@ app.get('/jeweller.html', (req, res, next) => {
     <meta name="twitter:description" content="${desc}">
     <meta name="twitter:image" content="${image}">
     <script type="application/ld+json">${cleanLd}</script>`;
-        out = out.replace('</head>', `${inject}\n  </head>`);
+    out = out.replace('<head>', '<head>\n  <base href="/">');
+    out = out.replace('</head>', inject + '\n  </head>');
+    out = out.replace('<body>', '<body>\n<script>window.__JEWELLER_ID__=' + j.id + ';</scr' + 'ipt>');
 
-        res.set('Content-Type', 'text/html; charset=utf-8');
-        // A short public cache is FINE for SEO — crawlers can revalidate
-        // via ETag / Last-Modified, and the sitemap already advertises
-        // daily change. Previous 'no-store' actively discouraged
-        // Googlebot from re-indexing at a reasonable cadence.
-        res.set('Cache-Control', 'public, max-age=600, stale-while-revalidate=1800');
-        res.send(out);
-      }
-    );
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Cache-Control', 'public, max-age=600, stale-while-revalidate=1800');
+    res.send(out);
+  });
+}
+
+const JEWELLER_SELECT = `SELECT id, name, slug, area, address_line, phone, whatsapp,
+              gst_number, bis_license, photo_url, verified,
+              r22g, r24g, updated FROM jewellers`;
+
+// /shop/:slug — pretty URL (canonical)
+app.get('/shop/:slug', (req, res, next) => {
+  db.get(`${JEWELLER_SELECT} WHERE slug = ?`, [req.params.slug], (e, j) => {
+    if (e || !j) return res.status(404).send('Shop not found');
+    renderJewellerPage(req, res, next, j);
+  });
+});
+
+// Legacy /jeweller.html?id=N — 301 redirect to /shop/:slug
+app.get('/jeweller.html', (req, res, next) => {
+  const id = parseInt(req.query.id, 10);
+  if (!Number.isFinite(id)) return next();
+  db.get(`SELECT slug, name, area FROM jewellers WHERE id = ?`, [id], (e, j) => {
+    if (e || !j) return next();
+    const slug = j.slug || makeSlug(j.name, j.area);
+    res.redirect(301, `/shop/${slug}`);
   });
 });
 
@@ -268,6 +315,10 @@ const initDb = () => {
     db.run(`ALTER TABLE sales ADD COLUMN ex_deduction_pct REAL`,  () => {});
     db.run(`ALTER TABLE sales ADD COLUMN ex_value REAL DEFAULT 0`,() => {});
     db.run(`ALTER TABLE sales ADD COLUMN gross_total REAL`,       () => {});
+    // Phase 14 — estimates. 'invoice' (default) or 'estimate'.
+    // Estimates get no invoice_number until converted.
+    db.run(`ALTER TABLE sales ADD COLUMN sale_type TEXT DEFAULT 'invoice'`, () => {});
+    db.run(`ALTER TABLE sales ADD COLUMN estimate_expires_at DATETIME`,     () => {});
     // Phase 11 — staff accounts. `role` is 'owner' (default) or
     // 'staff'. Staff rows carry parent_jeweller_id pointing at the
     // owner they act on behalf of; all their reads/writes are scoped
@@ -275,6 +326,8 @@ const initDb = () => {
     db.run(`ALTER TABLE jewellers ADD COLUMN role TEXT DEFAULT 'owner'`, () => {});
     db.run(`ALTER TABLE jewellers ADD COLUMN parent_jeweller_id INTEGER`, () => {});
     db.run(`ALTER TABLE jewellers ADD COLUMN staff_label TEXT`, () => {});
+    // Phase 14 — pretty shop URLs: /shop/tanishq-satellite
+    db.run(`ALTER TABLE jewellers ADD COLUMN slug TEXT`, () => {});
 
     // ── Phase 12 — Suppliers + purchase orders ─────────────────
     // One row per supplier the shop buys from. Scoped to the owner.
@@ -441,11 +494,42 @@ const initDb = () => {
       FOREIGN KEY(jeweller_id) REFERENCES jewellers(id)
     )`);
 
+    // Phase 16 — shop photo gallery
+    db.run(`CREATE TABLE IF NOT EXISTS shop_photos (
+      id INTEGER PRIMARY KEY,
+      jeweller_id INTEGER NOT NULL,
+      photo_url TEXT NOT NULL,
+      caption TEXT,
+      sort_order INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(jeweller_id) REFERENCES jewellers(id)
+    )`);
+
+    // Phase 15 — page analytics (views, share clicks, alert signups)
+    db.run(`CREATE TABLE IF NOT EXISTS page_events (
+      id INTEGER PRIMARY KEY,
+      jeweller_id INTEGER NOT NULL,
+      event_type TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(jeweller_id) REFERENCES jewellers(id)
+    )`);
+
     console.log('✓ Database tables initialized');
   });
 };
 
 initDb();
+
+// Backfill slugs for any jeweller that doesn't have one yet.
+setTimeout(() => {
+  db.all(`SELECT id, name, area FROM jewellers WHERE slug IS NULL OR slug = ''`, (err, rows) => {
+    if (err || !rows || !rows.length) return;
+    const stmt = db.prepare(`UPDATE jewellers SET slug = ? WHERE id = ?`);
+    rows.forEach(r => stmt.run(makeSlug(r.name, r.area), r.id));
+    stmt.finalize();
+    console.log(`   ✓ Backfilled slugs for ${rows.length} jeweller(s)`);
+  });
+}, 1500);
 
 // ============ EMAIL CONFIGURATION ============
 const transporter = nodemailer.createTransport({
@@ -581,7 +665,7 @@ app.post('/api/calculate-price', (req, res) => {
 // 2. REVIEWS WITH PHOTO UPLOAD
 app.post('/api/reviews', upload.single('photo'), (req, res) => {
   const { jeweller_id, reviewer_name, reviewer_email, stars, text, verified_purchase } = req.body;
-  const photo_url = req.file ? `http://localhost:${PORT}/${req.file.filename}` : null;
+  const photo_url = req.file ? `/uploads/${req.file.filename}` : null;
 
   db.run(
     `INSERT INTO reviews (jeweller_id, reviewer_name, reviewer_email, stars, text, photo_url, verified_purchase) 
@@ -608,6 +692,43 @@ app.get('/api/reviews/:jeweller_id', (req, res) => {
 });
 
 // ── 3. PRICE ALERT ROUTES ──────────────────────────────────────
+
+// ── Phase 15 — Page analytics ──────────────────────────────────
+
+// POST /api/track — lightweight public endpoint (no auth, rate-limited)
+app.post('/api/track', trackLimiter, (req, res) => {
+  const { jeweller_id, event } = req.body;
+  if (!jeweller_id || !['view', 'share', 'alert'].includes(event)) {
+    return res.status(400).json({ error: 'Invalid tracking payload' });
+  }
+  db.run(
+    'INSERT INTO page_events (jeweller_id, event_type) VALUES (?, ?)',
+    [jeweller_id, event],
+    () => res.json({ ok: true })
+  );
+});
+
+// GET /api/analytics — authenticated, returns event counts for the jeweller
+app.get('/api/analytics', requireAuth, (req, res) => {
+  const jid = req.jeweller.id;
+  db.all(`
+    SELECT event_type,
+      SUM(CASE WHEN created_at >= datetime('now','-1 day')  THEN 1 ELSE 0 END) AS today,
+      SUM(CASE WHEN created_at >= datetime('now','-7 days') THEN 1 ELSE 0 END) AS week,
+      SUM(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) AS month,
+      COUNT(*) AS total
+    FROM page_events WHERE jeweller_id = ?
+    GROUP BY event_type
+  `, [jid], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    const out = { view: {}, share: {}, alert: {} };
+    rows.forEach(r => { out[r.event_type] = { today: r.today, week: r.week, month: r.month, total: r.total }; });
+    for (const k of Object.keys(out)) {
+      if (!out[k].today) out[k] = { today: 0, week: 0, month: 0, total: 0 };
+    }
+    res.json(out);
+  });
+});
 
 // POST /api/alerts/subscribe
 // Called from the frontend when someone clicks "Set Alert"
@@ -687,22 +808,25 @@ app.get('/api/alerts', (req, res) => {
   );
 });
 
-// DELETE /api/alerts/:id  — cancel an alert
+// DELETE /api/alerts/:id  — cancel an alert (requires email match)
 app.delete('/api/alerts/:id', (req, res) => {
-  db.run('UPDATE alerts SET active = 0 WHERE id = ?', [req.params.id], function(err) {
+  const { email } = req.body || {};
+  if (!email) return res.status(400).json({ error: 'Email required for verification' });
+  db.run('UPDATE alerts SET active = 0 WHERE id = ? AND email = ?', [req.params.id, email], function(err) {
     if (err) return res.status(500).json({ error: err.message });
+    if (this.changes === 0) return res.status(404).json({ error: 'Alert not found or email mismatch' });
     res.json({ success: true, message: 'Alert cancelled.' });
   });
 });
 
 
 // 4. PARTNER VERIFICATION & CERTIFICATION
-app.post('/api/jewellers/verify', (req, res) => {
-  const { jeweller_id, certificate_url, business_reg } = req.body;
+app.post('/api/jewellers/verify', requireAuth, requireOwner, (req, res) => {
+  const { certificate_url, business_reg } = req.body;
 
   db.run(
     'UPDATE jewellers SET verified = 1, certificate_url = ?, business_reg = ? WHERE id = ?',
-    [certificate_url, business_reg, jeweller_id],
+    [certificate_url, business_reg, req.jeweller.id],
     function(err) {
       if (err) return res.status(400).json({ error: err.message });
       res.json({ message: 'Jeweller verified and certified' });
@@ -711,14 +835,14 @@ app.post('/api/jewellers/verify', (req, res) => {
 });
 
 app.get('/api/jewellers/verified', (req, res) => {
-  db.all('SELECT * FROM jewellers WHERE verified = 1', (err, rows) => {
+  db.all('SELECT id, name, symbol, slug, email, phone, whatsapp, area, address_line, verified, photo_url, gst_number, bis_license, r22g, r24g, making, updated FROM jewellers WHERE verified = 1', (err, rows) => {
     if (err) return res.status(400).json({ error: err.message });
     res.json(rows);
   });
 });
 
 // 5. JEWELLER LOGIN & REGISTRATION
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', authLimiter, (req, res) => {
   const { name, email, password, phone, area } = req.body || {};
   let { symbol } = req.body || {};
 
@@ -741,8 +865,8 @@ app.post('/api/auth/register', (req, res) => {
 
   const hash = bcrypt.hashSync(password, 10);
   db.run(
-    `INSERT INTO jewellers (name, symbol, email, password, phone, area) VALUES (?, ?, ?, ?, ?, ?)`,
-    [String(name).trim(), symbol, String(email).toLowerCase().trim(), hash, phone || null, area || null],
+    `INSERT INTO jewellers (name, symbol, email, password, phone, area, slug) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [String(name).trim(), symbol, String(email).toLowerCase().trim(), hash, phone || null, area || null, makeSlug(name, area)],
     function(err) {
       if (err) {
         const msg = /UNIQUE.*email/i.test(err.message)
@@ -752,13 +876,13 @@ app.post('/api/auth/register', (req, res) => {
             : 'Could not create account';
         return res.status(400).json({ error: msg });
       }
-      const token = jwt.sign({ id: this.lastID, email }, process.env.JWT_SECRET || 'secret_key');
+      const token = jwt.sign({ id: this.lastID, email }, process.env.JWT_SECRET || 'secret_key', { expiresIn: '7d' });
       res.json({ id: this.lastID, token, message: 'Registered successfully' });
     }
   );
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', authLimiter, (req, res) => {
   const { email, password } = req.body;
 
   db.get('SELECT * FROM jewellers WHERE email = ?', [email], (err, user) => {
@@ -768,7 +892,7 @@ app.post('/api/auth/login', (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    const token = jwt.sign({ id: user.id, email: user.email }, process.env.JWT_SECRET || 'secret_key');
+    const token = jwt.sign({ id: user.id, email: user.email }, process.env.JWT_SECRET || 'secret_key', { expiresIn: '7d' });
     res.json({ token, user: { id: user.id, name: user.name, verified: user.verified } });
   });
 });
@@ -831,7 +955,7 @@ app.get('/api/jewellers/me', requireAuth, (req, res) => {
   res.locals.role     = req.jeweller.role;
   res.locals.actualId = req.jeweller.actualId;
   db.get(
-    `SELECT id, name, symbol, email, phone, whatsapp, area, address_line,
+    `SELECT id, name, symbol, slug, email, phone, whatsapp, area, address_line,
             verified, photo_url, gst_number, bis_license, upi_id,
             r22g, r24g, making, updated
        FROM jewellers WHERE id = ?`,
@@ -840,9 +964,6 @@ app.get('/api/jewellers/me', requireAuth, (req, res) => {
       if (err)  return res.status(500).json({ error: err.message });
       if (!row) return res.status(404).json({ error: 'Jeweller not found' });
 
-      // ── Profile completeness — a 0–100 score the dashboard uses to
-      // gamify onboarding. Fields are weighted by how much they raise
-      // buyer trust on the public profile.
       const completeness = computeCompleteness(row);
       res.json({
         ...row,
@@ -1018,13 +1139,59 @@ app.delete('/api/staff/:id', requireAuth, requireOwner, (req, res) => {
 app.post('/api/jewellers/me/photo', requireAuth, upload.single('photo'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No photo uploaded' });
   // Relative URL — served by the express.static('uploads') middleware.
-  const photo_url = `/${req.file.filename}`;
+  const photo_url = `/uploads/${req.file.filename}`;
   db.run(
     'UPDATE jewellers SET photo_url = ? WHERE id = ?',
     [photo_url, req.jeweller.id],
     (err) => {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ photo_url });
+    }
+  );
+});
+
+// ── Phase 16 — Shop photo gallery ──────────────────────────────
+
+// GET /api/shop-photos/:jeweller_id — public
+app.get('/api/shop-photos/:jeweller_id', (req, res) => {
+  db.all(
+    'SELECT id, photo_url, caption, sort_order FROM shop_photos WHERE jeweller_id = ? ORDER BY sort_order, created_at DESC',
+    [req.params.jeweller_id],
+    (err, rows) => {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json(rows);
+    }
+  );
+});
+
+// POST /api/shop-photos — upload a gallery photo (auth, max 8 per shop)
+app.post('/api/shop-photos', requireAuth, upload.single('photo'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No photo uploaded' });
+  const jid = req.jeweller.id;
+  db.get('SELECT COUNT(*) AS cnt FROM shop_photos WHERE jeweller_id = ?', [jid], (err, row) => {
+    if (row && row.cnt >= 8) return res.status(400).json({ error: 'Maximum 8 photos allowed' });
+    const photo_url = `/uploads/${req.file.filename}`;
+    const caption = req.body.caption || '';
+    db.run(
+      'INSERT INTO shop_photos (jeweller_id, photo_url, caption, sort_order) VALUES (?, ?, ?, ?)',
+      [jid, photo_url, caption, row ? row.cnt : 0],
+      function(err2) {
+        if (err2) return res.status(500).json({ error: err2.message });
+        res.json({ id: this.lastID, photo_url, caption });
+      }
+    );
+  });
+});
+
+// DELETE /api/shop-photos/:id — remove a gallery photo (auth)
+app.delete('/api/shop-photos/:id', requireAuth, (req, res) => {
+  db.run(
+    'DELETE FROM shop_photos WHERE id = ? AND jeweller_id = ?',
+    [req.params.id, req.jeweller.id],
+    function(err) {
+      if (err) return res.status(500).json({ error: err.message });
+      if (this.changes === 0) return res.status(404).json({ error: 'Photo not found' });
+      res.json({ ok: true });
     }
   );
 });
@@ -1126,7 +1293,7 @@ app.delete('/api/inventory/:id', requireAuth, requireOwner, (req, res) => {
 app.post('/api/inventory/:id/photo', requireAuth, upload.single('photo'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No photo uploaded' });
   const id = parseInt(req.params.id, 10);
-  const photo_url = `/${req.file.filename}`;
+  const photo_url = `/uploads/${req.file.filename}`;
   db.run(
     `UPDATE inventory_items SET photo_url = ? WHERE id = ? AND jeweller_id = ?`,
     [photo_url, id, req.jeweller.id],
@@ -1148,7 +1315,7 @@ app.post('/api/inventory/:id/photo', requireAuth, upload.single('photo'), (req, 
 // Build the next invoice number for a jeweller: INV-<jid>-000001
 function nextInvoiceNumber(jewellerId, cb) {
   db.get(
-    `SELECT COUNT(*) AS n FROM sales WHERE jeweller_id = ?`,
+    `SELECT COUNT(*) AS n FROM sales WHERE jeweller_id = ? AND sale_type != 'estimate'`,
     [jewellerId],
     (err, row) => {
       const seq = (err || !row ? 0 : row.n) + 1;
@@ -1209,15 +1376,20 @@ app.post('/api/sales', requireAuth, (req, res) => {
   // settled in cash outside the invoice — total simply reads 0.)
   const total = Math.max(0, r2(grossTotal - exValue));
 
-  nextInvoiceNumber(req.jeweller.id, (invoiceNumber) => {
+  const isEstimate = b.type === 'estimate';
+  const expiresAt = isEstimate
+    ? new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString()
+    : null;
+
+  const doInsert = (invoiceNumber) => {
     db.run(
       `INSERT INTO sales
         (jeweller_id, invoice_number, customer_id, customer_name, customer_phone, customer_gstin,
          item_id, description, purity, weight_g, rate_per_g, gold_value,
          making_pct, making_amount, gst_pct, gst_amount, total,
          ex_weight_g, ex_purity, ex_rate_per_g, ex_deduction_pct, ex_value, gross_total,
-         payment_status)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         payment_status, sale_type, estimate_expires_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         req.jeweller.id, invoiceNumber,
         b.customer_id || null, String(b.customer_name).trim(),
@@ -1226,48 +1398,104 @@ app.post('/api/sales', requireAuth, (req, res) => {
         r2(weight), r2(rate), r2(goldValue),
         makingPct, r2(makingAmount), gstPct, r2(gstAmount), r2(total),
         exWeight, exPurity, exRate, exDeduction, exValue, r2(grossTotal),
-        // A fully-exchange-covered bill has nothing left to collect —
-        // mark it paid at birth so it never appears in the dues list.
-        total <= 0 ? 'paid' : 'unpaid',
+        isEstimate ? 'estimate' : (total <= 0 ? 'paid' : 'unpaid'),
+        isEstimate ? 'estimate' : 'invoice',
+        expiresAt,
       ],
       function (err) {
         if (err) return res.status(500).json({ error: err.message });
         const saleId = this.lastID;
 
-        // ── Auto-decrement inventory if this sale was tied to a stock item ──
-        if (b.item_id) {
+        if (!isEstimate && b.item_id) {
           db.run(
             `UPDATE inventory_items
                 SET in_stock = MAX(0, in_stock - 1)
               WHERE id = ? AND jeweller_id = ?`,
             [b.item_id, req.jeweller.id],
-            () => {}   // non-fatal: invoice is saved regardless
+            () => {}
           );
         }
         db.get(`SELECT * FROM sales WHERE id = ?`, [saleId], (e, row) => res.json(row || { id: saleId, invoice_number: invoiceNumber }));
       }
     );
-  });
+  };
+
+  if (isEstimate) {
+    const seq = Date.now().toString(36).toUpperCase().slice(-6);
+    doInsert(`EST-${req.jeweller.id}-${seq}`);
+  } else {
+    nextInvoiceNumber(req.jeweller.id, doInsert);
+  }
 });
 
 // GET /api/sales — list my sales (newest first) + summary totals.
 app.get('/api/sales', requireAuth, (req, res) => {
+  // Auto-expire old estimates first (fire-and-forget).
+  db.run(
+    `UPDATE sales SET sale_type = 'expired'
+      WHERE jeweller_id = ? AND sale_type = 'estimate'
+        AND estimate_expires_at < datetime('now')`,
+    [req.jeweller.id]
+  );
   db.all(
     `SELECT * FROM sales WHERE jeweller_id = ? ORDER BY sold_at DESC, id DESC`,
     [req.jeweller.id],
     (err, rows) => {
       if (err) return res.status(500).json({ error: err.message });
-      // Today / this-month totals (IST day boundary).
       const nowIST = new Date(Date.now() + 5.5 * 3600 * 1000);
       const todayStr = nowIST.toISOString().slice(0, 10);
       const monthStr = nowIST.toISOString().slice(0, 7);
       let today = 0, month = 0;
+      let estCount = 0, estValue = 0;
       rows.forEach(s => {
-        const d = (s.sold_at || '').slice(0, 10);
-        if (d === todayStr) today += s.total || 0;
-        if ((s.sold_at || '').slice(0, 7) === monthStr) month += s.total || 0;
+        const type = s.sale_type || 'invoice';
+        if (type === 'invoice') {
+          const d = (s.sold_at || '').slice(0, 10);
+          if (d === todayStr) today += s.total || 0;
+          if ((s.sold_at || '').slice(0, 7) === monthStr) month += s.total || 0;
+        }
+        if (type === 'estimate') { estCount++; estValue += s.total || 0; }
       });
-      res.json({ sales: rows, summary: { count: rows.length, today, month } });
+      res.json({
+        sales: rows,
+        summary: { count: rows.filter(s => (s.sale_type || 'invoice') === 'invoice').length, today, month },
+        estimates: { count: estCount, value: estValue },
+      });
+    }
+  );
+});
+
+// POST /api/estimates/:id/convert — convert an estimate into a real invoice.
+app.post('/api/estimates/:id/convert', requireAuth, (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  db.get(
+    `SELECT * FROM sales WHERE id = ? AND jeweller_id = ? AND sale_type = 'estimate'`,
+    [id, req.jeweller.id],
+    (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row) return res.status(404).json({ error: 'Estimate not found or already converted' });
+      nextInvoiceNumber(req.jeweller.id, (invoiceNumber) => {
+        db.run(
+          `UPDATE sales SET sale_type = 'invoice', invoice_number = ?,
+             payment_status = CASE WHEN total <= 0 THEN 'paid' ELSE 'unpaid' END,
+             estimate_expires_at = NULL, sold_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [invoiceNumber, id],
+          function (e2) {
+            if (e2) return res.status(500).json({ error: e2.message });
+            if (row.item_id) {
+              db.run(
+                `UPDATE inventory_items SET in_stock = MAX(0, in_stock - 1)
+                  WHERE id = ? AND jeweller_id = ?`,
+                [row.item_id, req.jeweller.id], () => {}
+              );
+            }
+            db.get(`SELECT * FROM sales WHERE id = ?`, [id], (e3, updated) => {
+              res.json(updated || { id, invoice_number: invoiceNumber });
+            });
+          }
+        );
+      });
     }
   );
 });
@@ -1277,7 +1505,7 @@ app.get('/api/sales', requireAuth, (req, res) => {
 // shop's data, so a few in-memory reductions are plenty fast.
 app.get('/api/reports', requireAuth, requireOwner, (req, res) => {
   db.all(
-    `SELECT * FROM sales WHERE jeweller_id = ? ORDER BY sold_at ASC`,
+    `SELECT * FROM sales WHERE jeweller_id = ? AND COALESCE(sale_type,'invoice') = 'invoice' ORDER BY sold_at ASC`,
     [req.jeweller.id],
     (err, rows) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -2104,7 +2332,7 @@ app.post('/api/purchases', requireAuth, requireOwner, (req, res) => {
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  db.all(`SELECT id, updated FROM jewellers ORDER BY id`, (err, rows) => {
+  db.all(`SELECT id, slug, name, area, updated FROM jewellers ORDER BY id`, (err, rows) => {
     const origin = (process.env.SITE_URL || `https://${req.get('host')}`).replace(/\/$/, '');
     const today  = new Date().toISOString().slice(0, 10);
     // NB: /index.html deliberately excluded — canonical is / so
@@ -2116,7 +2344,7 @@ app.get('/sitemap.xml', (req, res) => {
       { loc: `${origin}/jeweller-signup.html`, priority: '0.4', changefreq: 'monthly', lastmod: today },
     ];
     const jewellerUrls = (err || !rows) ? [] : rows.map(r => ({
-      loc:        `${origin}/jeweller.html?id=${r.id}`,
+      loc:        `${origin}/shop/${r.slug || makeSlug(r.name, r.area)}`,
       priority:   '0.8',
       changefreq: 'daily',
       lastmod:    today,
@@ -2138,7 +2366,7 @@ ${[...staticUrls, ...jewellerUrls].map(u => `  <url>
 // Get all jewellers with verification status (no passwords leaked)
 app.get('/api/jewellers', (req, res) => {
   db.all(
-    `SELECT id, name, symbol, email, phone, whatsapp, area, address_line,
+    `SELECT id, name, symbol, slug, email, phone, whatsapp, area, address_line,
             verified, photo_url, gst_number, bis_license,
             r22g, r24g, making, updated,
             last_scraped_at, scrape_status
@@ -2146,7 +2374,12 @@ app.get('/api/jewellers', (req, res) => {
       ORDER BY r22g ASC`,
     (err, rows) => {
       if (err) return res.status(400).json({ error: err.message });
-      res.json(rows);
+      db.all('SELECT id, jeweller_id, photo_url, caption FROM shop_photos ORDER BY sort_order, created_at DESC', (e2, photos) => {
+        const byJeweller = {};
+        (photos || []).forEach(p => { (byJeweller[p.jeweller_id] = byJeweller[p.jeweller_id] || []).push(p); });
+        rows.forEach(r => { r.photos = byJeweller[r.id] || []; });
+        res.json(rows);
+      });
     }
   );
 });

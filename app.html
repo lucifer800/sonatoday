@@ -371,6 +371,7 @@
       cursor: pointer; transition: border-color .15s ease, color .15s ease;
     }
     .ghost-btn:hover { border-color: var(--ochre); color: var(--ochre-soft); }
+    .ghost-btn.an-period.active { background: var(--ochre); color: var(--ink); border-color: var(--ochre); }
     .ghost-btn .ic { width: 14px; height: 14px; }
 
     /* Notice card — thin left ochre keyline, editorial copy layout.
@@ -492,6 +493,19 @@
     .bill-cust { font-weight:600; font-size:13.5px; }
     .bill-meta { color:var(--muted); font-size:11px; margin-top:1px; }
     .bill-amt { color:var(--acc); font-weight:700; font-size:14px; }
+    .bill.estimate { border-style:dashed; border-color:var(--ochre); }
+    .bill.expired { opacity:.5; }
+    .est-badge { font-size:9px; font-weight:700; letter-spacing:.04em; color:var(--ochre); background:color-mix(in srgb, var(--ochre) 12%, transparent); padding:1px 6px; border-radius:4px; }
+    .est-badge.expired { color:var(--muted); background:var(--rule); }
+    .est-convert { font-size:11px; font-weight:600; color:var(--ochre); background:none; border:1px solid var(--ochre); border-radius:6px; padding:3px 8px; cursor:pointer; }
+    .est-convert:active { background:var(--ochre); color:var(--ink); }
+    .bill-filter { display:flex; gap:4px; margin-bottom:.8rem; }
+    .bill-filter button { flex:1; font-size:12px; font-weight:600; padding:6px 0; border:1px solid var(--acc-border); border-radius:8px; background:var(--card); color:var(--text); cursor:pointer; }
+    .bill-filter button.active { background:var(--ochre); color:var(--ink); border-color:var(--ochre); }
+    .sale-btns { display:flex; gap:.5rem; margin-top:.7rem; }
+    .sale-btns button { flex:1; }
+    .est-btn { background:none; border:1.5px solid var(--ochre); color:var(--ochre); font-weight:700; font-size:13px; border-radius:10px; padding:.65rem; cursor:pointer; }
+    .est-btn:active { background:var(--ochre); color:var(--ink); }
 
     /* completeness ring (reused, small) */
     .ring-wrap { display:flex; align-items:center; gap:.9rem; }
@@ -670,6 +684,20 @@
       <div id="paymentsBody"></div>
     </div>
 
+    <div class="card" id="analyticsCard" style="display:none">
+      <div class="card-title">Shop page analytics</div>
+      <div class="stat-row">
+        <div class="stat"><div class="v num-tab" id="anViews">0</div><div class="l">Page views</div></div>
+        <div class="stat"><div class="v num-tab" id="anShares">0</div><div class="l">Shares</div></div>
+        <div class="stat"><div class="v num-tab" id="anAlerts">0</div><div class="l">Alerts set</div></div>
+      </div>
+      <div style="display:flex;gap:.5rem;margin-top:.75rem" id="anPeriodBar">
+        <button class="ghost-btn an-period active" data-p="week" style="flex:1;font-size:11px;padding:.45rem 0">7 days</button>
+        <button class="ghost-btn an-period" data-p="month" style="flex:1;font-size:11px;padding:.45rem 0">30 days</button>
+        <button class="ghost-btn an-period" data-p="total" style="flex:1;font-size:11px;padding:.45rem 0">All time</button>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-title">Recent activity</div>
       <div id="feed"><div class="muted" style="font-size:12px;padding:.5rem 0">No activity yet. Publish a rate or record a sale to see it here.</div></div>
@@ -702,6 +730,20 @@
       <div class="card-title">Your price trend</div>
       <p class="muted" style="margin:-.4rem 0 .6rem">Full chart with history &amp; ranges, as buyers see it.</p>
       <a id="trendLink" href="#" target="_blank" style="color:var(--acc);text-decoration:none;font-size:13px">→ Open full trend chart</a>
+    </div>
+    <div class="card">
+      <div class="card-title">Shop photos <span class="muted" style="font-size:11px;font-weight:400">(max 8)</span></div>
+      <p class="muted" style="margin:-.4rem 0 .7rem;font-size:12.5px">Show off your shop and products on your public page.</p>
+      <div id="galleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;margin-bottom:.7rem"></div>
+      <div id="galleryEmpty" class="muted" style="font-size:12px;padding:.5rem 0">No photos yet. Add your first one below.</div>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <label class="ghost-btn" style="cursor:pointer;flex:1;text-align:center;font-size:12.5px;padding:.55rem 0">
+          <svg class="ic" style="width:14px;height:14px;vertical-align:middle;margin-right:4px"><use href="#i-add"/></svg>
+          Add photo
+          <input type="file" id="galleryFileInput" accept="image/jpeg,image/png,image/webp" style="display:none" />
+        </label>
+      </div>
+      <div class="msg" id="galleryMsg" style="margin-top:.5rem"></div>
     </div>
   </section>
 
@@ -879,7 +921,21 @@
       </div>
     </div>
 
-    <button class="pub-btn" id="newSaleBtn" style="margin-bottom:1rem">+ New Sale / Bill</button>
+    <div class="card" id="estCard" style="display:none">
+      <div class="card-title">Open Estimates</div>
+      <div style="display:flex;gap:1.2rem;align-items:baseline">
+        <div class="v" id="estCount" style="font-size:1.4rem;font-weight:700;color:var(--ochre)">0</div>
+        <div class="muted" style="font-size:12px">worth <strong id="estValue">₹0</strong> — awaiting customer confirmation</div>
+      </div>
+    </div>
+
+    <button class="pub-btn" id="newSaleBtn" style="margin-bottom:.5rem">+ New Sale / Bill</button>
+
+    <div class="bill-filter" id="billFilter">
+      <button class="active" data-filter="invoices">Invoices</button>
+      <button data-filter="estimates">Estimates</button>
+      <button data-filter="all">All</button>
+    </div>
 
     <div id="billList"></div>
     <div id="billEmpty" class="soon" style="display:none;padding:2rem 1rem;cursor:pointer" onclick="document.getElementById('newSaleBtn').click()">
@@ -1039,7 +1095,10 @@
         <div class="cb-row cb-total"><span>Total payable</span><span id="cbTotal">—</span></div>
       </div>
 
-      <button class="pub-btn" id="genInvBtn" style="margin-top:.7rem">Generate Invoice →</button>
+      <div class="sale-btns">
+        <button class="est-btn" id="saveEstBtn">Save Estimate</button>
+        <button class="pub-btn" id="genInvBtn">Generate Invoice →</button>
+      </div>
       <div class="msg" id="sMsg"></div>
     </div>
   </div>
@@ -1130,6 +1189,7 @@
     if (!token) location.href = 'jeweller-login.html';
     let me = null;
     const fmt = n => '₹' + Math.round(n).toLocaleString('en-IN');
+    function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 
     /* ── Offline awareness ──────────────────────────────────────
        The service worker already serves cached /api/* responses
@@ -1369,8 +1429,8 @@
         return `<div class="item" onclick="openEditItem(${it.id})">
           ${photo}
           <div class="item-info">
-            <div class="item-name">${it.name}</div>
-            <div class="item-meta"><span class="pill-purity">${it.purity}K</span>${it.weight_g?`${it.weight_g}g`:'—'}${it.category?` · ${it.category}`:''}</div>
+            <div class="item-name">${esc(it.name)}</div>
+            <div class="item-meta"><span class="pill-purity">${it.purity}K</span>${it.weight_g?`${it.weight_g}g`:'—'}${it.category?` · ${esc(it.category)}`:''}</div>
           </div>
           <div class="item-val">
             <div class="v">${v!=null?fmt(v):'—'}</div>
@@ -1533,8 +1593,8 @@
         return `<div class="item">
           <div class="item-photo" style="background:rgba(212,175,55,.12);color:var(--acc);font-weight:700;font-size:15px">${initials}</div>
           <div class="item-info" onclick="openEditCust(${c.id})" style="cursor:pointer">
-            <div class="item-name">${c.name}</div>
-            <div class="item-meta">${c.phone||c.whatsapp||'No number'}${c.address?` · ${c.address}`:''}</div>
+            <div class="item-name">${esc(c.name)}</div>
+            <div class="item-meta">${esc(c.phone||c.whatsapp||'No number')}${c.address?` · ${esc(c.address)}`:''}</div>
           </div>
           ${wa ? `<a class="wa-btn" href="https://wa.me/${wa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp">💬</a>` : ''}
         </div>`;
@@ -1602,8 +1662,9 @@
       } catch(err){ alert(err.message); }
     });
 
-    /* ════════════ BILLS / SALES (Phase 3) ════════════ */
+    /* ════════════ BILLS / SALES (Phase 3 + Phase 14 estimates) ════════════ */
     let sales = [];
+    let billFilterMode = 'invoices';
 
     async function loadSales() {
       showSkeleton('billList', 3);
@@ -1615,39 +1676,92 @@
         document.getElementById('billToday').textContent = fmt(d.summary.today||0);
         document.getElementById('billMonth').textContent = fmt(d.summary.month||0);
         document.getElementById('billCount').textContent = d.summary.count||0;
+        // Estimate card
+        const ec = document.getElementById('estCard');
+        if (d.estimates && d.estimates.count > 0) {
+          ec.style.display = '';
+          document.getElementById('estCount').textContent = d.estimates.count;
+          document.getElementById('estValue').textContent = fmt(d.estimates.value);
+        } else { ec.style.display = 'none'; }
         renderBills();
       } catch(e){ console.warn('sales load failed', e); }
     }
 
+    // Filter buttons
+    document.querySelectorAll('#billFilter button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#billFilter button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        billFilterMode = btn.dataset.filter;
+        renderBills();
+      });
+    });
+
     function renderBills() {
       const list = document.getElementById('billList');
       const empty = document.getElementById('billEmpty');
-      if (!sales.length) { list.innerHTML=''; empty.style.display='block'; return; }
+      let filtered = sales;
+      if (billFilterMode === 'invoices') filtered = sales.filter(s => (s.sale_type || 'invoice') === 'invoice');
+      else if (billFilterMode === 'estimates') filtered = sales.filter(s => (s.sale_type || 'invoice') === 'estimate' || (s.sale_type) === 'expired');
+      if (!filtered.length) { list.innerHTML=''; empty.style.display='block'; return; }
       empty.style.display='none';
-      list.innerHTML = sales.map(s => {
+      list.innerHTML = filtered.map(s => {
         const d = new Date(s.sold_at);
         const when = isNaN(d) ? '' : d.toLocaleDateString('en-IN',{day:'2-digit',month:'short'});
-        // Payment status — cheap derivation if the server hasn't sent one
-        // yet (e.g. older cached SW responses on the client).
+        const type = s.sale_type || 'invoice';
+        const isEst = type === 'estimate';
+        const isExp = type === 'expired';
         const paid  = Number(s.amount_paid) || 0;
         const total = Number(s.total) || 0;
         const status = s.payment_status ||
           (paid <= 0 ? 'unpaid' : (paid < total - 0.5 ? 'partial' : 'paid'));
-        const pillHtml = `<span class="pay-pill ${status}">${
-          status === 'paid' ? 'Paid' : status === 'partial' ? 'Partial' : 'Due'
-        }</span>`;
-        return `<div class="bill" onclick="openInvoice(${s.id})">
-          <div class="bill-info">
-            <div class="bill-cust">${s.customer_name}</div>
-            <div class="bill-meta">${s.invoice_number} · ${s.weight_g}g ${s.purity}K · ${when}</div>
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+
+        let rightHtml = '';
+        if (isEst) {
+          rightHtml = `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+            <div class="bill-amt num-tab">${fmt(s.total)}</div>
+            <span class="est-badge">ESTIMATE</span>
+            <button class="est-convert" onclick="event.stopPropagation();convertEstimate(${s.id})">Convert →</button>
+          </div>`;
+        } else if (isExp) {
+          rightHtml = `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+            <div class="bill-amt num-tab" style="color:var(--muted)">${fmt(s.total)}</div>
+            <span class="est-badge expired">EXPIRED</span>
+          </div>`;
+        } else {
+          const pillHtml = `<span class="pay-pill ${status}">${
+            status === 'paid' ? 'Paid' : status === 'partial' ? 'Partial' : 'Due'
+          }</span>`;
+          rightHtml = `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
             <div class="bill-amt num-tab">${fmt(s.total)}</div>
             ${pillHtml}
+          </div>`;
+        }
+
+        return `<div class="bill ${isEst ? 'estimate' : ''} ${isExp ? 'expired' : ''}" onclick="openInvoice(${s.id})">
+          <div class="bill-info">
+            <div class="bill-cust">${esc(s.customer_name)}</div>
+            <div class="bill-meta">${esc(s.invoice_number||'')} · ${s.weight_g}g ${s.purity}K · ${when}</div>
           </div>
+          ${rightHtml}
         </div>`;
       }).join('');
     }
+
+    async function convertEstimate(id) {
+      if (!confirm('Convert this estimate into a real invoice?')) return;
+      try {
+        const r = await fetch(`${API_BASE}/api/estimates/${id}/convert`, {
+          method: 'POST', headers: { Authorization: `Bearer ${token}` }
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'Failed');
+        toast('Estimate converted to invoice ' + d.invoice_number);
+        loadSales();
+        openInvoice(id);
+      } catch(e) { alert(e.message); }
+    }
+    window.convertEstimate = convertEstimate;
 
     function openInvoice(id){ window.open(`/invoice.html?id=${id}`, '_blank'); }
     window.openInvoice = openInvoice;
@@ -1668,12 +1782,12 @@
       // Populate customer dropdown
       const cs = document.getElementById('sCust');
       cs.innerHTML = '<option value="">— Walk-in customer —</option>' +
-        customers.map(c=>`<option value="${c.id}" data-name="${c.name.replace(/"/g,'&quot;')}" data-phone="${c.phone||''}" data-gstin="${c.gstin||''}">${c.name}</option>`).join('');
+        customers.map(c=>`<option value="${c.id}" data-name="${esc(c.name)}" data-phone="${esc(c.phone||'')}" data-gstin="${esc(c.gstin||'')}">${esc(c.name)}</option>`).join('');
 
       // Populate item dropdown (only in-stock items)
       const is = document.getElementById('sItem');
       is.innerHTML = '<option value="">— Custom item —</option>' +
-        inventory.filter(it=>(it.in_stock||0)>0).map(it=>`<option value="${it.id}" data-name="${it.name.replace(/"/g,'&quot;')}" data-purity="${it.purity}" data-weight="${it.weight_g||''}">${it.name} (${it.purity}K${it.weight_g?` · ${it.weight_g}g`:''})</option>`).join('');
+        inventory.filter(it=>(it.in_stock||0)>0).map(it=>`<option value="${it.id}" data-name="${esc(it.name)}" data-purity="${it.purity}" data-weight="${it.weight_g||''}">${esc(it.name)} (${it.purity}K${it.weight_g?` · ${it.weight_g}g`:''})</option>`).join('');
 
       // Reset fields
       document.getElementById('sCustName').value='';
@@ -1771,9 +1885,8 @@
 
     document.getElementById('newSaleBtn').addEventListener('click', openNewSale);
 
-    document.getElementById('genInvBtn').addEventListener('click', async () => {
-      const msg=document.getElementById('sMsg'), btn=document.getElementById('genInvBtn');
-      // Resolve customer (CRM pick vs walk-in)
+    function buildSaleBody() {
+      const msg = document.getElementById('sMsg');
       const cOpt = document.getElementById('sCust').selectedOptions[0];
       const custId = document.getElementById('sCust').value || null;
       const custName = custId ? cOpt.dataset.name : document.getElementById('sCustName').value.trim();
@@ -1782,11 +1895,10 @@
       const weight = parseFloat(document.getElementById('sWeight').value);
       const rate = parseFloat(document.getElementById('sRate').value);
 
-      if (!custName) { msg.className='msg err'; msg.textContent='Customer name is required.'; return; }
-      if (!weight || weight<=0) { msg.className='msg err'; msg.textContent='Enter a valid weight.'; return; }
-      if (!rate || rate<=0) { msg.className='msg err'; msg.textContent='Enter a valid rate.'; return; }
+      if (!custName) { msg.className='msg err'; msg.textContent='Customer name is required.'; return null; }
+      if (!weight || weight<=0) { msg.className='msg err'; msg.textContent='Enter a valid weight.'; return null; }
+      if (!rate || rate<=0) { msg.className='msg err'; msg.textContent='Enter a valid rate.'; return null; }
 
-      msg.className='msg'; btn.disabled=true; btn.textContent='Generating…';
       const body = {
         customer_id: custId, customer_name: custName, customer_phone: custPhone, customer_gstin: custGstin,
         item_id: document.getElementById('sItem').value || null,
@@ -1796,7 +1908,6 @@
         making_pct: parseFloat(document.getElementById('sMaking').value)||0,
         gst_pct: parseFloat(document.getElementById('sGst').value)||0,
       };
-      // Attach exchange fields only when the toggle is on and weight given.
       if (document.getElementById('sExToggle').checked) {
         const exW = parseFloat(document.getElementById('sExWeight').value);
         if (exW > 0) {
@@ -1806,21 +1917,42 @@
           body.ex_deduction_pct = parseFloat(document.getElementById('sExDeduction').value)||0;
           if (!body.ex_rate_per_g) {
             msg.className='msg err'; msg.textContent='Enter the credit rate for the old gold.';
-            btn.disabled=false; btn.textContent='Generate Invoice →';
-            return;
+            return null;
           }
         }
       }
+      return body;
+    }
+
+    async function submitSale(type) {
+      const body = buildSaleBody();
+      if (!body) return;
+      const isEst = type === 'estimate';
+      const btn = document.getElementById(isEst ? 'saveEstBtn' : 'genInvBtn');
+      const msg = document.getElementById('sMsg');
+      const origText = btn.textContent;
+      msg.className='msg'; btn.disabled=true;
+      btn.textContent = isEst ? 'Saving…' : 'Generating…';
+      if (isEst) body.type = 'estimate';
       try {
         const r = await fetch(`${API_BASE}/api/sales`, { method:'POST',
           headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`}, body:JSON.stringify(body) });
         const d = await r.json(); if(!r.ok) throw new Error(d.error||'Failed');
         closeSaleSheet();
         loadSales();
-        openInvoice(d.id);   // open the generated invoice
+        if (isEst) {
+          toast('Estimate saved — share it on WhatsApp from the invoice page');
+          billFilterMode = 'estimates';
+          document.querySelectorAll('#billFilter button').forEach(b => b.classList.toggle('active', b.dataset.filter === 'estimates'));
+          renderBills();
+        }
+        openInvoice(d.id);
       } catch(err){ msg.className='msg err'; msg.textContent=err.message; }
-      finally { btn.disabled=false; btn.textContent='Generate Invoice →'; }
-    });
+      finally { btn.disabled=false; btn.textContent=origText; }
+    }
+
+    document.getElementById('genInvBtn').addEventListener('click', () => submitSale('invoice'));
+    document.getElementById('saveEstBtn').addEventListener('click', () => submitSale('estimate'));
 
     /* ════════════ REPORTS (Phase 4) ════════════ */
     function openReports() {
@@ -2091,7 +2223,7 @@
           const name = (s.customer_name||'Walk-in').replace(/^\[Demo\]\s*/, '');
           return `<div onclick="openInvoice(${s.id})" style="display:flex;justify-content:space-between;align-items:center;padding:.55rem 0;border-bottom:1px solid var(--acc-border);cursor:pointer">
             <div>
-              <div style="font-size:13px;font-weight:600">🧾 ${s.invoice_number} · ${name}</div>
+              <div style="font-size:13px;font-weight:600">🧾 ${esc(s.invoice_number||'')} · ${esc(name)}</div>
               <div class="muted" style="font-size:11px;margin-top:1px">${when} · ${s.weight_g}g ${s.purity}K</div>
             </div>
             <div style="font-weight:700;color:var(--acc);font-size:13px">${fmt(s.total)}</div>
@@ -2495,12 +2627,12 @@
         host.innerHTML = d.staff.map(s => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:.55rem 0;border-bottom:1px solid var(--rule)">
             <div style="min-width:0;flex:1">
-              <div style="font-size:13px;font-weight:500">${s.name}</div>
-              <div class="muted" style="font-size:11px;margin-top:1px">${s.email}${s.staff_label ? ' · ' + s.staff_label : ''}</div>
+              <div style="font-size:13px;font-weight:500">${esc(s.name)}</div>
+              <div class="muted" style="font-size:11px;margin-top:1px">${esc(s.email)}${s.staff_label ? ' · ' + esc(s.staff_label) : ''}</div>
             </div>
-            <button onclick="removeStaff(${s.id}, '${(s.name||'').replace(/'/g,"&#39;")}')" style="background:transparent;border:0;color:var(--sanguine);font-size:11px;cursor:pointer;text-decoration:underline">Remove</button>
+            <button onclick="removeStaff(${s.id}, ${JSON.stringify(s.name||'')})" style="background:transparent;border:0;color:var(--sanguine);font-size:11px;cursor:pointer;text-decoration:underline">Remove</button>
           </div>`).join('');
-      } catch(e){ host.innerHTML = `<div class="muted" style="font-size:12px;color:var(--sanguine)">${e.message}</div>`; }
+      } catch(e){ host.innerHTML = `<div class="muted" style="font-size:12px;color:var(--sanguine)">${esc(e.message)}</div>`; }
     }
     window.removeStaff = async (id, name) => {
       if (!confirm(`Remove ${name}? They'll immediately lose access.`)) return;
@@ -2667,7 +2799,86 @@
       finally { btn.disabled=false; btn.textContent='Create staff account'; }
     });
 
-    loadMe().then(applyRoleGate).then(loadMcx).then(checkDemoState).then(loadActivityFeed).then(loadLoyalty).then(loadPayments).then(maybeStartTour);
+    /* ── Shop page analytics ── */
+    let analyticsData = null;
+    let analyticsPeriod = 'week';
+    async function loadAnalytics() {
+      try {
+        const r = await fetch(`${API_BASE}/api/analytics`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!r.ok) return;
+        analyticsData = await r.json();
+        renderAnalytics();
+        document.getElementById('analyticsCard').style.display = '';
+      } catch(_){}
+    }
+    function renderAnalytics() {
+      if (!analyticsData) return;
+      const p = analyticsPeriod;
+      document.getElementById('anViews').textContent  = (analyticsData.view[p]  || 0).toLocaleString('en-IN');
+      document.getElementById('anShares').textContent = (analyticsData.share[p] || 0).toLocaleString('en-IN');
+      document.getElementById('anAlerts').textContent = (analyticsData.alert[p] || 0).toLocaleString('en-IN');
+    }
+    document.getElementById('anPeriodBar').addEventListener('click', e => {
+      const btn = e.target.closest('.an-period'); if (!btn) return;
+      document.querySelectorAll('.an-period').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      analyticsPeriod = btn.dataset.p;
+      renderAnalytics();
+    });
+
+    /* ── Shop photo gallery ── */
+    let galleryPhotos = [];
+    async function loadGallery() {
+      if (!me) return;
+      try {
+        const r = await fetch(`${API_BASE}/api/shop-photos/${me.id}`);
+        if (!r.ok) return;
+        galleryPhotos = await r.json();
+        renderGallery();
+      } catch(_){}
+    }
+    function renderGallery() {
+      const grid = document.getElementById('galleryGrid');
+      const empty = document.getElementById('galleryEmpty');
+      if (!galleryPhotos.length) { grid.innerHTML = ''; empty.style.display = ''; return; }
+      empty.style.display = 'none';
+      grid.innerHTML = galleryPhotos.map(p => `
+        <div style="position:relative;aspect-ratio:1;border-radius:6px;overflow:hidden;background:var(--ink-elev-2)">
+          <img src="${p.photo_url}" style="width:100%;height:100%;object-fit:cover;display:block" />
+          <button onclick="deleteGalleryPhoto(${p.id})" style="position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:22px;height:22px;font-size:13px;cursor:pointer;line-height:22px;text-align:center">×</button>
+        </div>
+      `).join('');
+    }
+    window.deleteGalleryPhoto = async function(id) {
+      if (!confirm('Remove this photo?')) return;
+      try {
+        await fetch(`${API_BASE}/api/shop-photos/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+        galleryPhotos = galleryPhotos.filter(p => p.id !== id);
+        renderGallery();
+        toast('Photo removed');
+      } catch(_){ toast('Failed to remove photo', true); }
+    };
+    document.getElementById('galleryFileInput').addEventListener('change', async e => {
+      const file = e.target.files[0]; if (!file) return;
+      const msg = document.getElementById('galleryMsg');
+      msg.className = 'msg'; msg.textContent = '';
+      if (galleryPhotos.length >= 8) { msg.className = 'msg err'; msg.textContent = 'Maximum 8 photos reached.'; return; }
+      const fd = new FormData();
+      fd.append('photo', file);
+      try {
+        const r = await fetch(`${API_BASE}/api/shop-photos`, {
+          method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'Upload failed');
+        galleryPhotos.push(d);
+        renderGallery();
+        toast('Photo added');
+      } catch(err) { msg.className = 'msg err'; msg.textContent = err.message; }
+      e.target.value = '';
+    });
+
+    loadMe().then(applyRoleGate).then(loadMcx).then(checkDemoState).then(loadActivityFeed).then(loadLoyalty).then(loadPayments).then(loadAnalytics).then(loadGallery).then(maybeStartTour);
   </script>
 </body>
 </html>

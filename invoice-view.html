@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-  <title>Tax Invoice — SonaToday</title>
+  <title>Invoice — SonaToday</title>
   <meta name="robots" content="noindex,nofollow" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -125,13 +125,22 @@
     function render(s, j){
       const date = new Date(s.sold_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
       const half = (s.gst_amount||0)/2;
+      const isEst = s.sale_type === 'estimate';
+      const isExp = s.sale_type === 'expired';
+      const docLabel = isEst ? 'Estimate' : isExp ? 'Expired Estimate' : 'Tax Invoice';
+      const refLabel = isEst || isExp ? 'Estimate' : 'Invoice';
+      const expiryNote = isEst && s.estimate_expires_at
+        ? `<div style="text-align:center;padding:6px 12px;margin:8px 0;border-radius:8px;font-size:12px;background:#FFF8E7;color:#8B6914;border:1px dashed #D4A843">
+            Valid until ${new Date(s.estimate_expires_at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})} · Rates may change
+          </div>` : '';
       document.getElementById('root').innerHTML = `
       <div class="inv">
         <div class="inv-top">
           <div class="brand">Sona<span class="today">today</span></div>
           <div class="shop-line">${j.name||''}${j.area?(' &middot; '+j.area):''}</div>
-          <div class="tax-tag">Tax Invoice</div>
+          <div class="tax-tag">${docLabel}</div>
         </div>
+        ${expiryNote}
 
         <div class="parties">
           <div class="party">
@@ -147,7 +156,7 @@
             <div class="nm">${s.customer_name||'Walk-in'}</div>
             <div>${s.customer_phone?s.customer_phone:''}</div>
             <div>${s.customer_gstin?('GSTIN &nbsp;'+s.customer_gstin):''}</div>
-            <div class="meta"><b>Invoice</b> &nbsp;${s.invoice_number}<br><b>Date</b> &nbsp;${date}</div>
+            <div class="meta"><b>${refLabel}</b> &nbsp;${s.invoice_number}<br><b>Date</b> &nbsp;${date}</div>
           </div>
         </div>
 
@@ -181,7 +190,9 @@
         ${renderPaymentBlock(s, j)}
 
         <div class="foot">
-          This is a computer-generated tax invoice. Gold rate as quoted on date of sale.<br>
+          ${isEst
+            ? 'This is a computer-generated estimate. Rates are subject to change. Not a tax invoice.'
+            : 'This is a computer-generated tax invoice. Gold rate as quoted on date of sale.'}<br>
           Shared via SonaToday · sonatoday.com
         </div>
       </div>`;

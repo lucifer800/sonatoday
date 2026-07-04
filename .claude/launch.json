@@ -5,8 +5,14 @@
       "name": "sonatoday",
       "runtimeExecutable": "node",
       "runtimeArgs": ["server.js"],
-      "cwd": "backend",
+      "cwd": "/Users/tanmaymodi/Desktop/goldrates/backend",
       "port": 4000
+    },
+    {
+      "name": "static",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "5173"],
+      "port": 5173
     }
   ]
 }
