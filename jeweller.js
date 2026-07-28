@@ -143,37 +143,62 @@ function render() {
 
   const hasAddress = j.address || j.mapQuery;
 
-  // Gold bar SVG — inline, no external dependency
-  const goldBarSvg = `<svg viewBox="0 0 240 120" xmlns="http://www.w3.org/2000/svg">
+  // 3D Gold bar SVG with detailed faces, bevels, engravings
+  const goldBarSvg = `<svg viewBox="0 0 280 160" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="gbar" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#e8c547"/>
-        <stop offset="25%" stop-color="#d4a836"/>
-        <stop offset="50%" stop-color="#f0d060"/>
-        <stop offset="75%" stop-color="#c2984f"/>
+      <linearGradient id="gFront" x1="0" y1="0" x2=".3" y2="1">
+        <stop offset="0%" stop-color="#f0d060"/><stop offset="20%" stop-color="#e0be40"/>
+        <stop offset="45%" stop-color="#d4a836"/><stop offset="70%" stop-color="#c89830"/>
         <stop offset="100%" stop-color="#a07c3b"/>
       </linearGradient>
-      <linearGradient id="gside" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#b8922e"/>
-        <stop offset="100%" stop-color="#8a6b28"/>
+      <linearGradient id="gTop" x1="0" y1="1" x2=".5" y2="0">
+        <stop offset="0%" stop-color="#e8c547"/><stop offset="40%" stop-color="#f5e07a"/>
+        <stop offset="100%" stop-color="#ffe89a"/>
       </linearGradient>
-      <linearGradient id="gtop" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#f5e07a"/>
-        <stop offset="50%" stop-color="#e8c547"/>
-        <stop offset="100%" stop-color="#d4a836"/>
+      <linearGradient id="gRight" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#c89830"/><stop offset="100%" stop-color="#8a6b28"/>
       </linearGradient>
+      <linearGradient id="gLeft" x1="1" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#b8922e"/><stop offset="100%" stop-color="#906e22"/>
+      </linearGradient>
+      <linearGradient id="gBevel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(255,255,255,.2)"/><stop offset="100%" stop-color="rgba(0,0,0,.1)"/>
+      </linearGradient>
+      <linearGradient id="gShine" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="rgba(255,255,255,0)"/><stop offset="40%" stop-color="rgba(255,255,255,.18)"/>
+        <stop offset="60%" stop-color="rgba(255,255,255,.05)"/><stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+      </linearGradient>
+      <filter id="gShadow"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity=".35"/></filter>
+      <filter id="gInner"><feGaussianBlur in="SourceAlpha" stdDeviation="1" result="b"/>
+        <feOffset dy="1" result="o"/><feComposite in="SourceGraphic" in2="o" operator="over"/>
+      </filter>
     </defs>
-    <!-- Front face -->
-    <polygon points="30,45 210,45 220,105 20,105" fill="url(#gbar)" stroke="#a07c3b" stroke-width=".5"/>
-    <!-- Top face -->
-    <polygon points="50,20 190,20 210,45 30,45" fill="url(#gtop)" stroke="#b8922e" stroke-width=".5"/>
-    <!-- Right side -->
-    <polygon points="190,20 210,45 220,105 200,80" fill="url(#gside)" stroke="#8a6b28" stroke-width=".5"/>
-    <!-- Engraved text -->
-    <text x="120" y="78" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="11" font-weight="700" fill="#8a6b28" letter-spacing="3">999.9</text>
-    <text x="120" y="93" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="8" font-weight="500" fill="#8a6b28" letter-spacing="2">FINE GOLD</text>
-    <!-- Highlight reflection -->
-    <polygon points="50,20 120,20 140,45 30,45" fill="rgba(255,255,255,.12)"/>
+    <g filter="url(#gShadow)">
+      <!-- Bottom edge (ground shadow face) -->
+      <polygon points="28,60 248,60 258,130 18,130" fill="#7a5e1e" opacity=".3"/>
+      <!-- Left side face -->
+      <polygon points="18,130 28,60 48,32 38,98" fill="url(#gLeft)"/>
+      <!-- Front face -->
+      <polygon points="38,98 28,60 248,60 258,130 18,130" fill="url(#gFront)"/>
+      <!-- Top face -->
+      <polygon points="48,32 228,32 248,60 28,60" fill="url(#gTop)"/>
+      <!-- Right side face -->
+      <polygon points="228,32 248,60 258,130 238,98" fill="url(#gRight)"/>
+      <!-- Top bevel highlight -->
+      <polygon points="48,32 228,32 238,42 38,42" fill="url(#gBevel)" opacity=".5"/>
+      <!-- Front bevel line -->
+      <line x1="32" y1="62" x2="252" y2="62" stroke="rgba(255,255,255,.12)" stroke-width=".5"/>
+      <!-- Inner bevel rectangle on front face -->
+      <rect x="55" y="72" width="168" height="42" rx="1" fill="none" stroke="#8a6b28" stroke-width=".8" opacity=".5"/>
+      <!-- Engraved content -->
+      <text x="139" y="90" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="14" font-weight="700" fill="#7a5e1e" letter-spacing="4" opacity=".7">999.9</text>
+      <text x="139" y="106" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="8" font-weight="500" fill="#7a5e1e" letter-spacing="3" opacity=".6">FINE GOLD</text>
+      <!-- Weight stamp (left) -->
+      <text x="45" y="125" font-family="DM Mono,monospace" font-size="7" fill="#7a5e1e" opacity=".45" letter-spacing="1">1 KG</text>
+      <!-- Shine sweep overlay -->
+      <polygon points="48,32 140,32 165,60 55,60" fill="url(#gShine)"/>
+      <polygon points="38,60 130,60 145,98 28,98" fill="rgba(255,255,255,.04)"/>
+    </g>
   </svg>`;
 
   let secNum = 0;
@@ -200,6 +225,7 @@ function render() {
           <div class="jp-bar-glow"></div>
           ${goldBarSvg}
           <div class="jp-bar-glint"></div>
+          <div class="jp-bar-reflect"></div>
         </div>
       </div>
     </div>
