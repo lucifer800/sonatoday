@@ -1,6 +1,7 @@
-const express    = require('express');
-const cors       = require('cors');
-const helmet     = require('helmet');
+const express     = require('express');
+const compression = require('compression');
+const cors        = require('cors');
+const helmet      = require('helmet');
 const rateLimit  = require('express-rate-limit');
 const multer     = require('multer');
 const path       = require('path');
@@ -55,6 +56,7 @@ app.use(cors({
   credentials: true
 }));
 
+app.use(compression());
 app.use(express.json({ limit: '1mb' }));
 
 // Rate limiters
@@ -250,15 +252,31 @@ if (MAINTENANCE_MODE) {
   });
   // Allow CSS, JS, images, manifest, etc. so the placeholder renders.
   app.use(express.static(path.join(__dirname, '..'), {
-    setHeaders: (res) => res.set('Cache-Control', 'no-store'),
+    etag: true,
+    setHeaders: (res, filePath) => {
+      const ext = path.extname(filePath).toLowerCase();
+      if (ext === '.html') res.set('Cache-Control', 'no-store');
+      else res.set('Cache-Control', 'public, max-age=600');
+    },
   }));
 } else {
   // ── Normal mode: serve the full frontend ────────────────────
   app.use(express.static(path.join(__dirname, '..'), {
-    setHeaders: (res) => {
-      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-      res.set('Pragma',        'no-cache');
-      res.set('Expires',       '0');
+    etag: true,
+    lastModified: true,
+    setHeaders: (res, filePath) => {
+      const ext = path.extname(filePath).toLowerCase();
+      if (['.css', '.js'].includes(ext)) {
+        res.set('Cache-Control', 'public, max-age=600, stale-while-revalidate=86400');
+      } else if (['.png', '.jpg', '.jpeg', '.webp', '.avif', '.svg', '.ico', '.woff2', '.woff'].includes(ext)) {
+        res.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      } else if (['.json', '.webmanifest'].includes(ext)) {
+        res.set('Cache-Control', 'public, max-age=3600');
+      } else if (ext === '.html') {
+        res.set('Cache-Control', 'no-cache');
+      } else {
+        res.set('Cache-Control', 'public, max-age=3600');
+      }
     },
   }));
 }
@@ -504,6 +522,20 @@ const initDb = () => {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(jeweller_id) REFERENCES jewellers(id)
     )`);
+
+    // Phase 18 — Expense tracker
+    db.run(`CREATE TABLE IF NOT EXISTS expenses (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      jeweller_id INTEGER NOT NULL,
+      category    TEXT NOT NULL,
+      description TEXT,
+      amount      REAL NOT NULL,
+      expense_date TEXT NOT NULL,
+      recurring   INTEGER DEFAULT 0,
+      created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(jeweller_id) REFERENCES jewellers(id)
+    )`);
+    db.run(`CREATE INDEX IF NOT EXISTS idx_expenses_jeweller ON expenses(jeweller_id)`);
 
     // Phase 15 — page analytics (views, share clicks, alert signups)
     db.run(`CREATE TABLE IF NOT EXISTS page_events (
@@ -2431,6 +2463,139 @@ app.get('/api/alerts/test-now', async (req, res) => {
   console.log('\n🧪 Manual test triggered from browser...');
   await checkAlerts();
   res.json({ success: true, message: 'Alert check ran now — check your email and the terminal!' });
+});
+
+// ── Phase 18 — Expense tracker ───────────────────────────────
+const EXPENSE_CATEGORIES = ['Rent','Salary','Making charges','Electricity','Insurance','Transport','Marketing','Maintenance','Packaging','Other'];
+
+app.get('/api/expenses', requireAuth, (req, res) => {
+  const jid = req.jeweller.id;
+  const { from, to } = req.query;
+  let sql = `SELECT * FROM expenses WHERE jeweller_id = ?`;
+  const params = [jid];
+  if (from) { sql += ` AND expense_date >= ?`; params.push(from); }
+  if (to)   { sql += ` AND expense_date <= ?`; params.push(to); }
+  sql += ` ORDER BY expense_date DESC, id DESC`;
+  db.all(sql, params, (err, rows) => {
+    if (err) return res.status(500).json({ error: 'DB error' });
+    const total = (rows || []).reduce((s, r) => s + (r.amount || 0), 0);
+    const byCategory = {};
+    (rows || []).forEach(r => { byCategory[r.category] = (byCategory[r.category] || 0) + r.amount; });
+    res.json({ expenses: rows || [], total, byCategory });
+  });
+});
+
+app.post('/api/expenses', requireAuth, (req, res) => {
+  const jid = req.jeweller.id;
+  const { category, description, amount, expense_date, recurring } = req.body;
+  if (!category || !amount || !expense_date) return res.status(400).json({ error: 'category, amount, expense_date required' });
+  if (!EXPENSE_CATEGORIES.includes(category)) return res.status(400).json({ error: 'Invalid category' });
+  if (typeof amount !== 'number' || amount <= 0) return res.status(400).json({ error: 'Amount must be positive' });
+  db.run(`INSERT INTO expenses (jeweller_id, category, description, amount, expense_date, recurring) VALUES (?,?,?,?,?,?)`,
+    [jid, category, description || '', amount, expense_date, recurring ? 1 : 0],
+    function(err) {
+      if (err) return res.status(500).json({ error: 'DB error' });
+      res.json({ id: this.lastID });
+    });
+});
+
+app.put('/api/expenses/:id', requireAuth, (req, res) => {
+  const jid = req.jeweller.id;
+  const { category, description, amount, expense_date, recurring } = req.body;
+  if (!category || !amount || !expense_date) return res.status(400).json({ error: 'category, amount, expense_date required' });
+  db.run(`UPDATE expenses SET category=?, description=?, amount=?, expense_date=?, recurring=? WHERE id=? AND jeweller_id=?`,
+    [category, description || '', amount, expense_date, recurring ? 1 : 0, req.params.id, jid],
+    function(err) {
+      if (err) return res.status(500).json({ error: 'DB error' });
+      if (this.changes === 0) return res.status(404).json({ error: 'Not found' });
+      res.json({ ok: true });
+    });
+});
+
+app.delete('/api/expenses/:id', requireAuth, (req, res) => {
+  db.run(`DELETE FROM expenses WHERE id=? AND jeweller_id=?`, [req.params.id, req.jeweller.id], function(err) {
+    if (err) return res.status(500).json({ error: 'DB error' });
+    if (this.changes === 0) return res.status(404).json({ error: 'Not found' });
+    res.json({ ok: true });
+  });
+});
+
+app.get('/api/profit-summary', requireAuth, (req, res) => {
+  const jid = req.jeweller.id;
+  const { from, to } = req.query;
+  let salesSql = `SELECT COALESCE(SUM(total),0) as revenue FROM sales WHERE jeweller_id=? AND sale_type='invoice'`;
+  let expSql = `SELECT COALESCE(SUM(amount),0) as expenses FROM expenses WHERE jeweller_id=?`;
+  const salesParams = [jid], expParams = [jid];
+  if (from) { salesSql += ` AND sold_at >= ?`; salesParams.push(from); expSql += ` AND expense_date >= ?`; expParams.push(from); }
+  if (to)   { salesSql += ` AND sold_at <= ?`; salesParams.push(to); expSql += ` AND expense_date <= ?`; expParams.push(to); }
+  db.get(salesSql, salesParams, (err1, sRow) => {
+    db.get(expSql, expParams, (err2, eRow) => {
+      const revenue = sRow?.revenue || 0;
+      const expenses = eRow?.expenses || 0;
+      res.json({ revenue, expenses, profit: revenue - expenses });
+    });
+  });
+});
+
+// ── Phase 17 — Customer Loyalty Passbook ─────────────────────
+function signCustomerId(id) {
+  const secret = process.env.JWT_SECRET || 'secret_key';
+  return crypto.createHmac('sha256', secret)
+               .update('passbook:' + id)
+               .digest('hex')
+               .slice(0, 16);
+}
+
+app.get('/api/passbook/:customerId', (req, res) => {
+  const { customerId } = req.params;
+  const { sig } = req.query;
+  if (!sig || sig !== signCustomerId(customerId)) {
+    return res.status(403).json({ error: 'Invalid passbook link' });
+  }
+
+  db.get(`SELECT c.*, j.name AS shop_name, j.area AS shop_area, j.phone AS shop_phone,
+          j.gst_number AS shop_gstin
+          FROM customers c
+          JOIN jewellers j ON j.id = c.jeweller_id
+          WHERE c.id = ?`, [customerId], (err, customer) => {
+    if (err || !customer) return res.status(404).json({ error: 'Customer not found' });
+
+    db.all(`SELECT id, invoice_number, description, purity, weight_g, total, sold_at, sale_type
+            FROM sales WHERE customer_id = ? AND sale_type = 'invoice'
+            ORDER BY sold_at DESC`, [customerId], (err2, sales) => {
+      const totalSpend = (sales || []).reduce((s, r) => s + (r.total || 0), 0);
+      const totalWeight = (sales || []).reduce((s, r) => s + (r.weight_g || 0), 0);
+      const visitCount = (sales || []).length;
+
+      let tier = 'Bronze';
+      if (totalSpend >= 1000000) tier = 'Platinum';
+      else if (totalSpend >= 500000) tier = 'Gold';
+      else if (totalSpend >= 100000) tier = 'Silver';
+
+      res.json({
+        customer: {
+          name: customer.name,
+          phone: customer.phone,
+          member_since: customer.created_at,
+        },
+        shop: {
+          name: customer.shop_name,
+          area: customer.shop_area,
+          phone: customer.shop_phone,
+          gstin: customer.shop_gstin,
+        },
+        stats: { totalSpend, totalWeight, visitCount, tier },
+        purchases: sales || [],
+      });
+    });
+  });
+});
+
+app.get('/api/customers/:id/passbook-link', requireAuth, (req, res) => {
+  const customerId = req.params.id;
+  const sig = signCustomerId(customerId);
+  const base = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+  res.json({ url: `${base}/passbook.html?id=${customerId}&sig=${sig}` });
 });
 
 // ============ START SERVER ============
