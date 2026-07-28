@@ -143,60 +143,99 @@ function render() {
 
   const hasAddress = j.address || j.mapQuery;
 
-  root.innerHTML = `
-    <!-- Hero: name + price card side by side -->
-    <div class="jp-hero">
-      <div class="jp-hero-l">
-        <div class="eyebrow">${addressLine ? esc(addressLine).toUpperCase() : 'AHMEDABAD JEWELLER'}</div>
-        <h1 class="jp-name">${esc(j.name)}</h1>
-        ${trust ? `<div style="margin-top:14px">${stars(trust.avg)} <span style="color:var(--white);font-weight:600;font-size:14px">${trust.avg}</span> <span style="color:var(--muted);font-size:12px">(${trust.n} review${trust.n === 1 ? '' : 's'})</span></div>` : ''}
-        <div class="jp-area">${j.about || ''}</div>
-        ${credRow}
-        ${j.rate_url ? `<div style="margin-top:18px;font-size:12.5px;color:var(--muted)">Verified — official rate at <a href="${j.rate_url}" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none;border-bottom:1px solid var(--acc)">${new URL(j.rate_url).hostname}</a></div>` : ''}
-        <div style="margin-top:22px;display:flex;gap:8px;flex-wrap:wrap">
-          <button onclick="shareJewellerWA(${j.id})" class="cred-badge cred-wa" style="cursor:pointer;font-size:12px;padding:8px 16px;border:0;background:rgba(37,211,102,.12);color:#1a8f4a;font-weight:600;letter-spacing:.06em">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="vertical-align:-2px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-            Share rate
-          </button>
-          ${j.active ? '<span class="jp-verified">Active Partner</span>' : ''}
-        </div>
-      </div>
+  // Gold bar SVG — inline, no external dependency
+  const goldBarSvg = `<svg viewBox="0 0 240 120" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="gbar" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#e8c547"/>
+        <stop offset="25%" stop-color="#d4a836"/>
+        <stop offset="50%" stop-color="#f0d060"/>
+        <stop offset="75%" stop-color="#c2984f"/>
+        <stop offset="100%" stop-color="#a07c3b"/>
+      </linearGradient>
+      <linearGradient id="gside" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#b8922e"/>
+        <stop offset="100%" stop-color="#8a6b28"/>
+      </linearGradient>
+      <linearGradient id="gtop" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#f5e07a"/>
+        <stop offset="50%" stop-color="#e8c547"/>
+        <stop offset="100%" stop-color="#d4a836"/>
+      </linearGradient>
+    </defs>
+    <!-- Front face -->
+    <polygon points="30,45 210,45 220,105 20,105" fill="url(#gbar)" stroke="#a07c3b" stroke-width=".5"/>
+    <!-- Top face -->
+    <polygon points="50,20 190,20 210,45 30,45" fill="url(#gtop)" stroke="#b8922e" stroke-width=".5"/>
+    <!-- Right side -->
+    <polygon points="190,20 210,45 220,105 200,80" fill="url(#gside)" stroke="#8a6b28" stroke-width=".5"/>
+    <!-- Engraved text -->
+    <text x="120" y="78" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="11" font-weight="700" fill="#8a6b28" letter-spacing="3">999.9</text>
+    <text x="120" y="93" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="8" font-weight="500" fill="#8a6b28" letter-spacing="2">FINE GOLD</text>
+    <!-- Highlight reflection -->
+    <polygon points="50,20 120,20 140,45 30,45" fill="rgba(255,255,255,.12)"/>
+  </svg>`;
 
-      <!-- Price card with karat selector -->
-      <div class="jp-price-card">
-        ${hasR ? `
-          <div class="jp-karat-bar" id="jpKaratBar">
-            <button class="jp-karat-btn" data-k="24">24K</button>
-            <button class="jp-karat-btn" data-k="22">22K</button>
-            <button class="jp-karat-btn" data-k="18">18K</button>
-            <button class="jp-karat-btn" data-k="14">14K</button>
+  let secNum = 0;
+  root.innerHTML = `
+    <!-- Velvet banner with gold bar -->
+    <div class="jp-velvet-banner">
+      <div class="jp-velvet-content">
+        <div>
+          <div class="eyebrow">${addressLine ? esc(addressLine).toUpperCase() : 'AHMEDABAD JEWELLER'}</div>
+          <h1 class="jp-name">${esc(j.name)}</h1>
+          ${trust ? `<div style="margin-top:14px">${stars(trust.avg)} <span style="color:#f0ebde;font-weight:600;font-size:14px">${trust.avg}</span> <span style="color:rgba(240,235,222,.5);font-size:12px">(${trust.n} review${trust.n === 1 ? '' : 's'})</span></div>` : ''}
+          <div class="jp-area">${j.about || ''}</div>
+          ${credRow}
+          ${j.rate_url ? `<div style="margin-top:16px;font-size:12px;color:rgba(240,235,222,.45)">Verified — rate at <a href="${j.rate_url}" target="_blank" rel="noopener" style="color:#c2984f;text-decoration:none;border-bottom:1px solid rgba(194,152,79,.4)">${new URL(j.rate_url).hostname}</a></div>` : ''}
+          <div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap">
+            <button onclick="shareJewellerWA(${j.id})" class="cred-badge cred-wa" style="cursor:pointer;font-size:12px;padding:8px 16px;border:0">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="vertical-align:-2px"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+              Share rate
+            </button>
+            ${j.active ? '<span class="jp-verified">Active Partner</span>' : ''}
           </div>
-          <div id="jpRateDisplay">
-            <!-- filled by switchKarat -->
-          </div>
-          <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--acc-border);display:flex;justify-content:space-between;align-items:center">
-            <div>
-              <div class="lbl">MAKING</div>
-              <div class="val" style="font-size:18px;margin-top:2px">${makingStr}</div>
-            </div>
-            <div style="text-align:right">
-              <div class="lbl">UPDATED</div>
-              <div class="val" style="font-size:15px;margin-top:2px">${j.updated || '—'}</div>
-            </div>
-          </div>
-        ` : `
-          <div class="jp-price-eyebrow">TODAY'S RATE</div>
-          <div style="color:var(--muted);font-size:14px;line-height:1.7;padding:12px 0">
-            Today's rate not yet published.${j.rate_url ? ` <a href="${j.rate_url}" target="_blank" style="color:var(--acc);text-decoration:none">Check official page</a>.` : ' Check back later.'}
-          </div>
-        `}
+        </div>
+        <div class="jp-gold-bar-wrap">
+          <div class="jp-bar-glow"></div>
+          ${goldBarSvg}
+          <div class="jp-bar-glint"></div>
+        </div>
       </div>
     </div>
 
+    <!-- Price card with karat selector -->
+    <div class="jp-price-card">
+      ${hasR ? `
+        <div class="jp-karat-bar" id="jpKaratBar">
+          <button class="jp-karat-btn" data-k="24">24K</button>
+          <button class="jp-karat-btn" data-k="22">22K</button>
+          <button class="jp-karat-btn" data-k="18">18K</button>
+          <button class="jp-karat-btn" data-k="14">14K</button>
+        </div>
+        <div id="jpRateDisplay"></div>
+        <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--acc-border);display:flex;justify-content:space-between;align-items:center" class="jp-price-grid">
+          <div>
+            <div class="lbl">MAKING</div>
+            <div class="val" style="font-size:18px;margin-top:2px">${makingStr}</div>
+          </div>
+          <div style="text-align:right">
+            <div class="lbl">UPDATED</div>
+            <div class="val" style="font-size:15px;margin-top:2px">${j.updated || '—'}</div>
+          </div>
+        </div>
+      ` : `
+        <div class="jp-price-eyebrow">TODAY'S RATE</div>
+        <div style="color:var(--muted);font-size:14px;line-height:1.7;padding:12px 0">
+          Today's rate not yet published.${j.rate_url ? ` <a href="${j.rate_url}" target="_blank" style="color:var(--acc);text-decoration:none">Check official page</a>.` : ' Check back later.'}
+        </div>
+      `}
+    </div>
+
     <!-- Price trend -->
-    <div class="jp-section" style="padding-top:48px">
+    <div class="jp-section jp-reveal" style="padding-top:48px">
       <div class="jp-section-hd">
-        <div class="num">01</div>
+        <div class="num">0${++secNum}</div>
         <h2>Price trend</h2>
         <p>Daily 22K rate vs IBJA market reference.</p>
       </div>
@@ -218,20 +257,18 @@ function render() {
     </div>
 
     ${photoGallery ? `
-    <!-- Photos -->
-    <div class="jp-section">
+    <div class="jp-section jp-reveal">
       <div class="jp-section-hd">
-        <div class="num">02</div>
+        <div class="num">0${++secNum}</div>
         <h2>The shop</h2>
       </div>
       <div>${photoGallery}</div>
     </div>` : ''}
 
-    <!-- Hours + Location -->
     ${(j.hours && j.hours.length) || hasAddress ? `
-    <div class="jp-section">
+    <div class="jp-section jp-reveal">
       <div class="jp-section-hd">
-        <div class="num">${photoGallery ? '03' : '02'}</div>
+        <div class="num">0${++secNum}</div>
         <h2>Visit</h2>
         <p>Hours and directions.</p>
       </div>
@@ -251,20 +288,18 @@ function render() {
       </div>
     </div>` : ''}
 
-    <!-- Reviews -->
-    <div class="jp-section">
+    <div class="jp-section jp-reveal">
       <div class="jp-section-hd">
-        <div class="num">${photoGallery ? (hasAddress ? '04' : '03') : (hasAddress ? '03' : '02')}</div>
+        <div class="num">0${++secNum}</div>
         <h2>Reviews</h2>
         ${trust ? `<p>${trust.avg} average from ${trust.n} verified review${trust.n === 1 ? '' : 's'}.</p>` : '<p>Be the first to leave a review.</p>'}
       </div>
       <div>${reviewsHtml}</div>
     </div>
 
-    <!-- Price alert -->
-    <div class="jp-section">
+    <div class="jp-section jp-reveal">
       <div class="jp-section-hd">
-        <div class="num">${photoGallery ? (hasAddress ? '05' : '04') : (hasAddress ? '04' : '03')}</div>
+        <div class="num">0${++secNum}</div>
         <h2>Price alert</h2>
         <p>Get notified when gold drops to your target.</p>
       </div>
@@ -274,7 +309,7 @@ function render() {
             <option value="22k">22K</option>
             <option value="24k">24K</option>
           </select>
-          <input id="jpPrice" type="number" placeholder="Target ₹/gram" min="5000" max="15000" />
+          <input id="jpPrice" type="number" placeholder="Target per gram" min="5000" max="15000" />
           <input id="jpEmail" type="email" placeholder="Your email" />
           <button id="jpSubmit">Notify me →</button>
         </div>
@@ -296,12 +331,15 @@ function render() {
     function switchKarat(k) {
       document.querySelectorAll('.jp-karat-btn').forEach(b => b.classList.toggle('active', b.dataset.k === k));
       const d = karatData[k];
-      document.getElementById('jpRateDisplay').innerHTML = `
-        <div class="jp-price-eyebrow" style="margin-top:4px">${k} KARAT GOLD · ${d.purity} PURE</div>
-        <div class="jp-price-24">${fmt(d.perG)}<span style="font-size:16px;color:var(--muted);font-weight:400;margin-left:6px">per gram</span></div>
-        <div style="margin-top:12px;display:flex;gap:2rem">
-          <div><div class="lbl">PER 10 GRAMS</div><div class="val" style="margin-top:4px">${fmt(d.per10)}</div></div>
-          <div><div class="lbl">PER 100 GRAMS</div><div class="val" style="margin-top:4px">${fmt(d.perG * 100)}</div></div>
+      const el = document.getElementById('jpRateDisplay');
+      el.innerHTML = `
+        <div class="jp-rate-reveal">
+          <div class="jp-price-eyebrow" style="margin-top:4px">${k} KARAT GOLD · ${d.purity} PURE</div>
+          <div class="jp-price-24">${fmt(d.perG)}<span style="font-size:16px;color:var(--muted);font-weight:400;margin-left:6px">per gram</span></div>
+          <div style="margin-top:12px;display:flex;gap:2rem">
+            <div><div class="lbl">PER 10 GRAMS</div><div class="val" style="margin-top:4px">${fmt(d.per10)}</div></div>
+            <div><div class="lbl">PER 100 GRAMS</div><div class="val" style="margin-top:4px">${fmt(d.perG * 100)}</div></div>
+          </div>
         </div>
       `;
     }
@@ -311,6 +349,12 @@ function render() {
       if (btn) switchKarat(btn.dataset.k);
     });
   }
+
+  // Scroll-reveal observer
+  const revealObs = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('jp-visible'); revealObs.unobserve(e.target); } });
+  }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.jp-reveal').forEach(el => revealObs.observe(el));
 
   renderPriceChart(j.id);
 }
