@@ -808,9 +808,11 @@ function shareWhatsApp(jewellerId, event) {
 
 /* ─── THEME TOGGLE (light / dark) ─────────────────────────── */
 function applyTheme(theme) {
-  document.body.classList.toggle('light', theme === 'light');
+  const isDark = theme === 'dark';
+  document.body.classList.toggle('dark', isDark);
+  document.body.classList.toggle('light', !isDark);
   const btn = document.getElementById('themeToggle');
-  if (btn) btn.textContent = theme === 'light' ? '☀️' : '🌙';
+  if (btn) btn.textContent = isDark ? '☀️' : '🌙';
 }
 function toggleTheme() {
   const next = document.body.classList.contains('light') ? 'dark' : 'light';
