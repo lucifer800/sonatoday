@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>My Gold Passbook — SonaToday</title>
+  <meta name="robots" content="noindex,nofollow">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0d0d1a; --card-bg: #16162a; --border: rgba(160,124,59,.15);
+      --white: #f5f2ea; --muted: #8a8a9a; --gold: #a07c3b; --gold-light: #c9a84c;
+      --bronze: #cd7f32; --silver: #c0c0c0; --plat: #e5e4e2;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { background:var(--bg); color:var(--white); font-family:'DM Sans',sans-serif; min-height:100vh; }
+
+    .loading { display:flex; align-items:center; justify-content:center; min-height:100vh; flex-direction:column; gap:16px; }
+    .loading .spin { width:32px; height:32px; border:2px solid var(--border); border-top-color:var(--gold); border-radius:50%; animation:spin .8s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    .error-page { display:flex; align-items:center; justify-content:center; min-height:100vh; flex-direction:column; gap:12px; }
+    .error-page h2 { font-size:20px; font-weight:400; }
+    .error-page p { color:var(--muted); font-size:14px; }
+
+    .container { max-width:480px; margin:0 auto; padding:24px 16px 60px; }
+
+    /* ── Loyalty Card ── */
+    .card-wrap { perspective:800px; margin-bottom:32px; }
+    .loyalty-card {
+      position:relative; border-radius:16px; padding:28px 24px; min-height:220px;
+      display:flex; flex-direction:column; justify-content:space-between;
+      overflow:hidden; transform:rotateY(0); transition:transform .6s;
+    }
+    .loyalty-card:hover { transform:rotateY(4deg) rotateX(2deg); }
+
+    .tier-Bronze  { background:linear-gradient(135deg, #1a1208 0%, #3d2a10 40%, #cd7f32 100%); }
+    .tier-Silver  { background:linear-gradient(135deg, #1a1a1e 0%, #3a3a42 40%, #c0c0c0 100%); }
+    .tier-Gold    { background:linear-gradient(135deg, #1a1508 0%, #3d3010 40%, #c9a84c 100%); }
+    .tier-Platinum{ background:linear-gradient(135deg, #1a1a20 0%, #40404a 40%, #e5e4e2 100%); }
+
+    .card-shimmer {
+      position:absolute; top:0; left:-100%; width:60%; height:100%;
+      background:linear-gradient(90deg, transparent, rgba(255,255,255,.08), transparent);
+      animation:shimmer 3s ease-in-out infinite;
+    }
+    @keyframes shimmer { 0%{left:-100%} 50%{left:100%} 100%{left:100%} }
+
+    .card-top { display:flex; justify-content:space-between; align-items:flex-start; position:relative; z-index:1; }
+    .card-shop { font-size:13px; font-weight:500; letter-spacing:.04em; opacity:.9; }
+    .card-tier { font-size:10px; letter-spacing:.3em; text-transform:uppercase; font-weight:600; padding:4px 10px; border-radius:20px; background:rgba(0,0,0,.25); backdrop-filter:blur(4px); }
+
+    .card-mid { position:relative; z-index:1; margin:20px 0; }
+    .card-name { font-size:22px; font-weight:300; letter-spacing:.02em; }
+    .card-since { font-size:11px; opacity:.6; margin-top:4px; letter-spacing:.06em; }
+
+    .card-bottom { display:flex; gap:28px; position:relative; z-index:1; }
+    .card-stat label { display:block; font-size:9px; letter-spacing:.2em; text-transform:uppercase; opacity:.6; margin-bottom:2px; }
+    .card-stat span { font-size:16px; font-weight:500; }
+
+    .card-logo { position:absolute; bottom:20px; right:20px; font-size:11px; opacity:.3; letter-spacing:.04em; z-index:1; }
+
+    /* ── Stats Row ── */
+    .stats-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:28px; }
+    .stat-box { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; padding:16px; text-align:center; }
+    .stat-box .val { font-size:22px; font-weight:600; color:var(--gold-light); }
+    .stat-box .lbl { font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); margin-top:4px; }
+
+    /* ── Tier Progress ── */
+    .tier-progress { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; padding:20px; margin-bottom:28px; }
+    .tier-progress h3 { font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); font-weight:500; margin-bottom:14px; }
+    .tier-bar { height:6px; background:rgba(255,255,255,.06); border-radius:3px; overflow:hidden; margin-bottom:10px; }
+    .tier-fill { height:100%; border-radius:3px; transition:width 1.2s ease-out; }
+    .tier-Bronze .tier-fill  { background:var(--bronze); }
+    .tier-Silver .tier-fill  { background:var(--silver); }
+    .tier-Gold .tier-fill    { background:var(--gold-light); }
+    .tier-Platinum .tier-fill{ background:var(--plat); }
+    .tier-labels { display:flex; justify-content:space-between; font-size:10px; color:var(--muted); letter-spacing:.08em; }
+    .tier-labels .active { color:var(--gold-light); font-weight:600; }
+
+    /* ── Purchase History ── */
+    .history { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+    .history-head { padding:16px 20px; border-bottom:1px solid var(--border); }
+    .history-head h3 { font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); font-weight:500; }
+    .purchase { padding:14px 20px; border-bottom:1px solid rgba(255,255,255,.03); display:flex; justify-content:space-between; align-items:center; }
+    .purchase:last-child { border-bottom:0; }
+    .purchase-info .p-desc { font-size:14px; font-weight:500; }
+    .purchase-info .p-meta { font-size:11px; color:var(--muted); margin-top:3px; }
+    .purchase-right { text-align:right; }
+    .purchase-right .p-amt { font-size:14px; font-weight:600; color:var(--gold-light); }
+    .purchase-right .p-wt { font-size:11px; color:var(--muted); margin-top:2px; }
+    .no-purchases { padding:40px 20px; text-align:center; color:var(--muted); font-size:14px; }
+
+    .powered { text-align:center; margin-top:32px; font-size:11px; color:var(--muted); letter-spacing:.06em; }
+    .powered em { color:var(--gold); font-style:italic; }
+  </style>
+</head>
+<body>
+  <div id="loadingView" class="loading">
+    <div class="spin"></div>
+    <span style="color:var(--muted);font-size:13px">Loading your passbook...</span>
+  </div>
+  <div id="errorView" class="error-page" style="display:none">
+    <h2>Link expired or invalid</h2>
+    <p>Ask your jeweller for a fresh passbook link.</p>
+  </div>
+  <div id="mainView" class="container" style="display:none"></div>
+
+  <script src="/config.js?v=5"></script>
+  <script>
+    const API = window.API_BASE || '';
+    const params = new URLSearchParams(location.search);
+    const cid = params.get('id');
+    const sig = params.get('sig');
+
+    function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+    function formatMoney(n) {
+      return new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', maximumFractionDigits:0 }).format(n);
+    }
+    function formatDate(d) {
+      if (!d) return '';
+      return new Date(d).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+    }
+    function formatWeight(g) {
+      return g >= 1 ? g.toFixed(2) + 'g' : (g * 1000).toFixed(0) + 'mg';
+    }
+
+    async function load() {
+      if (!cid || !sig) return showError();
+      try {
+        const res = await fetch(`${API}/api/passbook/${cid}?sig=${sig}`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        render(data);
+      } catch { showError(); }
+    }
+
+    function showError() {
+      document.getElementById('loadingView').style.display = 'none';
+      document.getElementById('errorView').style.display = 'flex';
+    }
+
+    function render(d) {
+      const { customer, shop, stats, purchases } = d;
+      const tierThresholds = [
+        { name:'Bronze', min:0 },
+        { name:'Silver', min:100000 },
+        { name:'Gold', min:500000 },
+        { name:'Platinum', min:1000000 },
+      ];
+      const currentIdx = tierThresholds.findIndex(t => t.name === stats.tier);
+      const nextTier = tierThresholds[currentIdx + 1];
+      let progressPct = 100;
+      if (nextTier) {
+        const cur = tierThresholds[currentIdx];
+        progressPct = Math.min(100, ((stats.totalSpend - cur.min) / (nextTier.min - cur.min)) * 100);
+      }
+
+      let purchaseHtml = '';
+      if (purchases.length === 0) {
+        purchaseHtml = '<div class="no-purchases">No purchases yet</div>';
+      } else {
+        purchaseHtml = purchases.map(p => `
+          <div class="purchase">
+            <div class="purchase-info">
+              <div class="p-desc">${esc(p.description || 'Gold Item')}</div>
+              <div class="p-meta">${esc(p.invoice_number || '')} &middot; ${formatDate(p.sold_at)}</div>
+            </div>
+            <div class="purchase-right">
+              <div class="p-amt">${formatMoney(p.total || 0)}</div>
+              <div class="p-wt">${formatWeight(p.weight_g || 0)}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const nextTierLabel = nextTier
+        ? `<span style="font-size:11px;color:var(--muted);margin-top:6px;display:block">${formatMoney(nextTier.min - stats.totalSpend)} more to reach <strong style="color:var(--white)">${nextTier.name}</strong></span>`
+        : `<span style="font-size:11px;color:var(--gold-light);margin-top:6px;display:block">You've reached the highest tier!</span>`;
+
+      document.getElementById('mainView').innerHTML = `
+        <div class="card-wrap">
+          <div class="loyalty-card tier-${stats.tier}">
+            <div class="card-shimmer"></div>
+            <div class="card-top">
+              <div class="card-shop">${esc(shop.name)}</div>
+              <div class="card-tier">${stats.tier}</div>
+            </div>
+            <div class="card-mid">
+              <div class="card-name">${esc(customer.name)}</div>
+              <div class="card-since">Member since ${formatDate(customer.member_since)}</div>
+            </div>
+            <div class="card-bottom">
+              <div class="card-stat">
+                <label>Total Spent</label>
+                <span>${formatMoney(stats.totalSpend)}</span>
+              </div>
+              <div class="card-stat">
+                <label>Gold Bought</label>
+                <span>${formatWeight(stats.totalWeight)}</span>
+              </div>
+            </div>
+            <div class="card-logo">Sona<em style="font-style:italic;opacity:.8">today</em></div>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="val">${stats.visitCount}</div>
+            <div class="lbl">Purchases</div>
+          </div>
+          <div class="stat-box">
+            <div class="val">${formatWeight(stats.totalWeight)}</div>
+            <div class="lbl">Total Gold</div>
+          </div>
+          <div class="stat-box">
+            <div class="val">${stats.tier}</div>
+            <div class="lbl">Tier</div>
+          </div>
+        </div>
+
+        <div class="tier-progress tier-${stats.tier}">
+          <h3>Loyalty Progress</h3>
+          <div class="tier-bar"><div class="tier-fill" style="width:0%"></div></div>
+          <div class="tier-labels">
+            ${tierThresholds.map(t => `<span class="${t.name === stats.tier ? 'active' : ''}">${t.name}</span>`).join('')}
+          </div>
+          ${nextTierLabel}
+        </div>
+
+        <div class="history">
+          <div class="history-head"><h3>Purchase History</h3></div>
+          ${purchaseHtml}
+        </div>
+
+        <div class="powered">Powered by Sona<em>today</em></div>
+      `;
+
+      document.getElementById('loadingView').style.display = 'none';
+      document.getElementById('mainView').style.display = 'block';
+
+      setTimeout(() => {
+        const fill = document.querySelector('.tier-fill');
+        if (fill) fill.style.width = progressPct + '%';
+      }, 200);
+    }
+
+    load();
+  </script>
+</body>
+</html>

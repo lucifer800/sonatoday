@@ -10,7 +10,27 @@
   },
   "devDependencies": {
     "csso-cli": "^3.0.0",
-    "uglify-js": "^3.17.4",
-    "http-server": "^14.1.1"
+    "http-server": "^14.1.1",
+    "uglify-js": "^3.17.4"
+  },
+  "description": "Your gold rates website now has **7 powerful new features**:",
+  "main": "app.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucifer800/sonatoday.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/lucifer800/sonatoday/issues"
+  },
+  "homepage": "https://github.com/lucifer800/sonatoday#readme",
+  "dependencies": {
+    "@capacitor/android": "^8.4.1",
+    "@capacitor/cli": "^8.4.1",
+    "@capacitor/core": "^8.4.1",
+    "@capacitor/ios": "^8.4.1"
   }
 }

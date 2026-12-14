@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="200" fill="#1a1a2e"/>
+  <text x="512" y="420" text-anchor="middle" font-family="Georgia, serif" font-size="260" font-weight="300" fill="#f5f2ea">Sona</text>
+  <text x="512" y="680" text-anchor="middle" font-family="Georgia, serif" font-size="260" font-style="italic" fill="#a07c3b">today</text>
+</svg>

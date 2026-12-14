@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SonaToday Jeweller</string>
+    <string name="title_activity_main">SonaToday Jeweller</string>
+    <string name="package_name">com.sonatoday.jeweller</string>
+    <string name="custom_url_scheme">com.sonatoday.jeweller</string>
+</resources>

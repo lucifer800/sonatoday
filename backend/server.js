@@ -2599,7 +2599,18 @@ app.get('/api/customers/:id/passbook-link', requireAuth, (req, res) => {
 });
 
 // ============ START SERVER ============
+// Health check endpoint for keep-alive pings
+app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📧 Email alerts will check every 30 minutes`);
+
+  // Self-ping every 14 minutes to prevent Render free-tier cold starts
+  if (process.env.RENDER) {
+    const url = process.env.RENDER_EXTERNAL_URL || `https://sonatoday.onrender.com`;
+    setInterval(() => {
+      fetch(`${url}/api/health`).catch(() => {});
+    }, 14 * 60 * 1000);
+  }
 });

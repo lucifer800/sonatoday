@@ -765,6 +765,27 @@ td a:hover { border-color: var(--acc); }
   .ed-price .mcx-price { font-size: 46px; }
   .hdr-date { display: none; }
 }
+@media (max-width: 600px) {
+  table { min-width: 0; }
+  th, td { padding: .6rem .4rem; font-size: 12.5px; }
+  /* Hide: compare checkbox, symbol, 22K/gram, 24K/gram, trust, updated */
+  th:nth-child(1), td:nth-child(1),
+  th:nth-child(4), td:nth-child(4),
+  th:nth-child(5), td:nth-child(5),
+  th:nth-child(7), td:nth-child(7),
+  th:nth-child(9), td:nth-child(9),
+  th:nth-child(10), td:nth-child(10),
+  th:nth-child(11), td:nth-child(11) { display: none; }
+  .ed-h1 { font-size: 32px; }
+  .ed-price .mcx-price { font-size: 36px; }
+  .ed-hero { padding: 1.5rem 4% 1rem; }
+  .ed-section-hd, .ed-section-body { padding-left: 4%; padding-right: 4%; }
+  .ctrls, .filter-bar, .tbl-wrap { padding-left: 2%; padding-right: 2%; }
+  .stat-cards { gap: .5rem; flex-wrap: wrap; }
+  .stat-cards .sc { font-size: 12px; }
+  .stat-cards .sc .sc-val { font-size: 18px; }
+  .srch-wrap { min-width: 140px; }
+}
 @media print {
   .metal-bar, .ticker-bar, header, .ctrls, .filter-bar, .foot, .alert-section { display: none !important; }
   body { background: white; color: black; }

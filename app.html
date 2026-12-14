@@ -1031,6 +1031,38 @@
       <div class="card-title">Client lifetime value <span class="muted" style="font-size:11px;font-weight:400">(saved clients)</span></div>
       <div id="anaLtv"><div class="muted" style="font-size:12px">Save customers when billing to see lifetime spend here.</div></div>
     </div>
+
+    <!-- ─────────── PHASE 18: EXPENSE TRACKER ─────────── -->
+    <div style="display:flex;align-items:center;gap:.5rem;margin:1.5rem 0 .6rem">
+      <h3 class="eyebrow" style="margin:0">Expenses</h3>
+      <div style="flex:1;height:1px;background:var(--acc-border)"></div>
+      <button class="ghost-btn" onclick="openExpenseSheet()" style="font-size:12px;padding:.35rem .7rem">+ Add expense</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Profit &amp; Loss</div>
+      <div class="stat-row">
+        <div class="stat"><div class="v" id="plRevenue">—</div><div class="l">Revenue</div></div>
+        <div class="stat"><div class="v" id="plExpenses" style="color:#A94438">—</div><div class="l">Expenses</div></div>
+        <div class="stat"><div class="v" id="plProfit">—</div><div class="l">Net Profit</div></div>
+      </div>
+      <div style="display:flex;gap:.4rem;margin-top:.7rem;flex-wrap:wrap" id="plPeriodBtns">
+        <button class="ghost-btn an-period active" data-pl="month" onclick="switchPlPeriod('month')">This month</button>
+        <button class="ghost-btn an-period" data-pl="quarter" onclick="switchPlPeriod('quarter')">Quarter</button>
+        <button class="ghost-btn an-period" data-pl="year" onclick="switchPlPeriod('year')">Year</button>
+        <button class="ghost-btn an-period" data-pl="all" onclick="switchPlPeriod('all')">All time</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Expenses by category</div>
+      <div id="expByCat"><div class="muted" style="font-size:12px">No expenses recorded yet.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Recent expenses</div>
+      <div id="expList"><div class="muted" style="font-size:12px">No expenses recorded yet.</div></div>
+    </div>
   </section>
 
   <!-- ════════ NEW SALE SHEET ════════ -->
@@ -1141,6 +1173,38 @@
 
         <button class="pub-btn" id="poAddBtn" style="margin-top:.6rem">Record purchase → adds to stock</button>
         <div class="msg" id="poMsg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ EXPENSE SHEET (Phase 18) ════════ -->
+  <div id="expSheet" class="sheet" style="display:none">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h3 id="expSheetTitle" style="margin:0;font-size:1.05rem;font-weight:700">Add expense</h3>
+        <button class="sheet-x" onclick="closeExpSheet()">×</button>
+      </div>
+      <div class="if"><label>Category *</label>
+        <select id="expCat">
+          <option value="Rent">Rent</option><option value="Salary">Salary</option>
+          <option value="Making charges">Making charges</option><option value="Electricity">Electricity</option>
+          <option value="Insurance">Insurance</option><option value="Transport">Transport</option>
+          <option value="Marketing">Marketing</option><option value="Maintenance">Maintenance</option>
+          <option value="Packaging">Packaging</option><option value="Other">Other</option>
+        </select>
+      </div>
+      <div class="if"><label>Description</label><input id="expDesc" placeholder="e.g. June shop rent" /></div>
+      <div class="if-row">
+        <div class="if"><label>Amount (₹) *</label><input id="expAmt" type="number" inputmode="decimal" min="1" step="any" placeholder="15000" /></div>
+        <div class="if"><label>Date *</label><input id="expDate" type="date" /></div>
+      </div>
+      <div class="if" style="display:flex;align-items:center;gap:.5rem">
+        <input id="expRecur" type="checkbox" style="width:auto" /><label for="expRecur" style="margin:0;font-size:13px">Monthly recurring</label>
+      </div>
+      <div id="expMsg" class="msg"></div>
+      <div style="display:flex;gap:.5rem;margin-top:.6rem">
+        <button class="pub-btn" style="flex:1" onclick="saveExpense()">Save</button>
+        <button id="expDelBtn" class="pub-btn" style="flex:0;background:#A94438;display:none" onclick="deleteExpense()">Delete</button>
       </div>
     </div>
   </div>
@@ -1596,11 +1660,28 @@
             <div class="item-name">${esc(c.name)}</div>
             <div class="item-meta">${esc(c.phone||c.whatsapp||'No number')}${c.address?` · ${esc(c.address)}`:''}</div>
           </div>
+          <a class="wa-btn" href="#" onclick="event.preventDefault();event.stopPropagation();sharePassbook(${c.id},'${wa}')" title="Passbook" style="background:var(--acc);margin-right:${wa?'4px':'0'}">🪪</a>
           ${wa ? `<a class="wa-btn" href="https://wa.me/${wa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp">💬</a>` : ''}
         </div>`;
       }).join('') || `<div class="muted" style="text-align:center;padding:1.5rem;font-size:13px">No customers match "${q}"</div>`;
     }
     document.getElementById('custSearch').addEventListener('input', renderCustomers);
+
+    async function sharePassbook(custId, waPhone) {
+      try {
+        const r = await fetch(`${API_BASE}/api/customers/${custId}/passbook-link`, { headers:{ Authorization:`Bearer ${token}` } });
+        if (!r.ok) throw new Error('Could not generate link');
+        const { url } = await r.json();
+        if (waPhone) {
+          window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent('Here is your Gold Passbook 🪪\n' + url)}`, '_blank');
+        } else if (navigator.share) {
+          navigator.share({ title:'Gold Passbook', url });
+        } else {
+          await navigator.clipboard.writeText(url);
+          alert('Passbook link copied!');
+        }
+      } catch(e) { alert(e.message); }
+    }
 
     function openAddCust() {
       editingCustId = null;
@@ -2010,6 +2091,7 @@
 
         // ── Phase 6: advanced analytics ──
         renderAnalytics(d.analytics || {});
+        loadExpenses();
       } catch(e){ console.warn('reports failed', e); }
     }
 
@@ -2877,6 +2959,136 @@
       } catch(err) { msg.className = 'msg err'; msg.textContent = err.message; }
       e.target.value = '';
     });
+
+    /* ════════════ EXPENSE TRACKER (Phase 18) ════════════ */
+    let expensesData = null;
+    let editingExpId = null;
+    let plPeriod = 'month';
+
+    function plDateRange(period) {
+      const now = new Date();
+      const y = now.getFullYear(), m = now.getMonth();
+      if (period === 'month') return { from: new Date(y, m, 1).toISOString().slice(0,10), to: new Date(y, m+1, 0).toISOString().slice(0,10) };
+      if (period === 'quarter') { const q = Math.floor(m/3)*3; return { from: new Date(y, q, 1).toISOString().slice(0,10), to: new Date(y, q+3, 0).toISOString().slice(0,10) }; }
+      if (period === 'year') return { from: `${y}-01-01`, to: `${y}-12-31` };
+      return {};
+    }
+
+    function switchPlPeriod(p) {
+      plPeriod = p;
+      document.querySelectorAll('#plPeriodBtns .an-period').forEach(b => b.classList.toggle('active', b.dataset.pl === p));
+      loadExpenses();
+    }
+
+    async function loadExpenses() {
+      try {
+        const range = plDateRange(plPeriod);
+        const qs = new URLSearchParams(range).toString();
+        const [expRes, plRes] = await Promise.all([
+          fetch(`${API_BASE}/api/expenses?${qs}`, { headers:{ Authorization:`Bearer ${token}` } }),
+          fetch(`${API_BASE}/api/profit-summary?${qs}`, { headers:{ Authorization:`Bearer ${token}` } }),
+        ]);
+        expensesData = await expRes.json();
+        const pl = await plRes.json();
+        document.getElementById('plRevenue').textContent = fmt(pl.revenue);
+        document.getElementById('plExpenses').textContent = fmt(pl.expenses);
+        const profEl = document.getElementById('plProfit');
+        profEl.textContent = fmt(pl.profit);
+        profEl.style.color = pl.profit >= 0 ? '#3E6236' : '#A94438';
+        renderExpensesByCategory();
+        renderExpenseList();
+      } catch(e) { console.warn('expenses load failed', e); }
+    }
+
+    function renderExpensesByCategory() {
+      const host = document.getElementById('expByCat');
+      if (!expensesData || !expensesData.expenses.length) { host.innerHTML = '<div class="muted" style="font-size:12px">No expenses recorded yet.</div>'; return; }
+      const cats = expensesData.byCategory;
+      const total = expensesData.total || 1;
+      const colors = { Rent:'#E8927C', Salary:'#7CB5E8', 'Making charges':'#D4A843', Electricity:'#E8D77C', Insurance:'#7CE8A8', Transport:'#C47CE8', Marketing:'#E87CA8', Maintenance:'#8A8A9A', Packaging:'#A8E87C', Other:'#E8C47C' };
+      host.innerHTML = Object.entries(cats).sort((a,b) => b[1]-a[1]).map(([cat, amt]) => {
+        const pct = Math.round(amt / total * 100);
+        return `<div style="margin-bottom:.6rem">
+          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px">
+            <span>${esc(cat)}</span><span style="font-weight:600">${fmt(amt)} <span class="muted" style="font-size:11px">${pct}%</span></span>
+          </div>
+          <div style="height:6px;background:var(--rule);border-radius:3px;overflow:hidden">
+            <div style="width:${pct}%;height:100%;background:${colors[cat]||'var(--acc)'};border-radius:3px;transition:width .4s"></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function renderExpenseList() {
+      const host = document.getElementById('expList');
+      if (!expensesData || !expensesData.expenses.length) { host.innerHTML = '<div class="muted" style="font-size:12px">No expenses recorded yet.</div>'; return; }
+      host.innerHTML = expensesData.expenses.slice(0, 20).map(e => {
+        const d = new Date(e.expense_date).toLocaleDateString('en-IN', { day:'numeric', month:'short' });
+        return `<div class="cb-row" style="cursor:pointer" onclick="openEditExp(${e.id})">
+          <span>${esc(e.category)}${e.description ? ' · <span class="muted" style="font-size:11px">' + esc(e.description) + '</span>' : ''}</span>
+          <span style="font-weight:600">${fmt(e.amount)} <span class="muted" style="font-size:10px">${d}${e.recurring ? ' 🔄' : ''}</span></span>
+        </div>`;
+      }).join('');
+    }
+
+    function openExpenseSheet() {
+      editingExpId = null;
+      document.getElementById('expSheetTitle').textContent = 'Add expense';
+      document.getElementById('expCat').value = 'Rent';
+      document.getElementById('expDesc').value = '';
+      document.getElementById('expAmt').value = '';
+      document.getElementById('expDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('expRecur').checked = false;
+      document.getElementById('expDelBtn').style.display = 'none';
+      document.getElementById('expMsg').className = 'msg';
+      document.getElementById('expSheet').style.display = 'flex';
+    }
+
+    function openEditExp(id) {
+      const e = expensesData?.expenses?.find(x => x.id === id);
+      if (!e) return;
+      editingExpId = id;
+      document.getElementById('expSheetTitle').textContent = 'Edit expense';
+      document.getElementById('expCat').value = e.category;
+      document.getElementById('expDesc').value = e.description || '';
+      document.getElementById('expAmt').value = e.amount;
+      document.getElementById('expDate').value = e.expense_date;
+      document.getElementById('expRecur').checked = !!e.recurring;
+      document.getElementById('expDelBtn').style.display = '';
+      document.getElementById('expMsg').className = 'msg';
+      document.getElementById('expSheet').style.display = 'flex';
+    }
+
+    function closeExpSheet() { document.getElementById('expSheet').style.display = 'none'; }
+
+    async function saveExpense() {
+      const msg = document.getElementById('expMsg');
+      const body = {
+        category: document.getElementById('expCat').value,
+        description: document.getElementById('expDesc').value.trim(),
+        amount: parseFloat(document.getElementById('expAmt').value),
+        expense_date: document.getElementById('expDate').value,
+        recurring: document.getElementById('expRecur').checked,
+      };
+      if (!body.amount || !body.expense_date) { msg.className = 'msg err'; msg.textContent = 'Amount and date required'; return; }
+      try {
+        const url = editingExpId ? `${API_BASE}/api/expenses/${editingExpId}` : `${API_BASE}/api/expenses`;
+        const method = editingExpId ? 'PUT' : 'POST';
+        const r = await fetch(url, { method, headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${token}` }, body: JSON.stringify(body) });
+        if (!r.ok) { const j = await r.json(); throw new Error(j.error || 'Failed'); }
+        closeExpSheet();
+        loadExpenses();
+      } catch(e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
+
+    async function deleteExpense() {
+      if (!editingExpId || !confirm('Delete this expense?')) return;
+      try {
+        await fetch(`${API_BASE}/api/expenses/${editingExpId}`, { method:'DELETE', headers:{ Authorization:`Bearer ${token}` } });
+        closeExpSheet();
+        loadExpenses();
+      } catch(e) { alert(e.message); }
+    }
 
     loadMe().then(applyRoleGate).then(loadMcx).then(checkDemoState).then(loadActivityFeed).then(loadLoyalty).then(loadPayments).then(loadAnalytics).then(loadGallery).then(maybeStartTour);
   </script>

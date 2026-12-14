@@ -8,8 +8,8 @@
     <meta http-equiv="Expires" content="0">
 
     <!-- SEO essentials -->
-    <title>Ahmedabad Gold Rate Today — Live 22K & 24K Prices | SonaToday</title>
-    <meta name="description" content="Live 22K and 24K gold rate in Ahmedabad, updated every 30 minutes from MCX &amp; IBJA. Compare today's price across 12+ verified Ahmedabad jewellers on one honest table.">
+    <title>Gold Rate in Ahmedabad Today — Compare 12+ Jewellers Live</title>
+    <meta name="description" content="Compare 22K &amp; 24K gold rates across 12+ verified Ahmedabad jewellers. Live MCX prices, updated every minute.">
     <link rel="canonical" href="https://sonatoday.com/">
     <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
     <meta name="author" content="SonaToday">
@@ -28,16 +28,16 @@
     <!-- Open Graph -->
     <meta property="og:type"          content="website">
     <meta property="og:site_name"     content="SonaToday · Ahmedabad Gold">
-    <meta property="og:title"         content="Ahmedabad Gold Rate Today — Live 22K &amp; 24K Prices">
-    <meta property="og:description"   content="12+ verified Ahmedabad jewellers, one live honest comparison. 22K and 24K rates straight from MCX &amp; IBJA.">
+    <meta property="og:title"         content="Gold Rate in Ahmedabad Today — Compare 12+ Jewellers Live">
+    <meta property="og:description"   content="Compare today's 22K &amp; 24K gold rates across 12+ verified Ahmedabad jewellers. Live MCX prices, updated every minute.">
     <meta property="og:url"           content="https://sonatoday.com/">
     <meta property="og:image"         content="https://sonatoday.com/api/og-image.png">
     <meta property="og:image:width"   content="1200">
     <meta property="og:image:height"  content="630">
     <meta property="og:locale"        content="en_IN">
     <meta name="twitter:card"         content="summary_large_image">
-    <meta name="twitter:title"        content="Ahmedabad Gold Rate Today — Live 22K &amp; 24K">
-    <meta name="twitter:description"  content="12+ verified Ahmedabad jewellers, one honest table. Live MCX rates.">
+    <meta name="twitter:title"        content="Gold Rate in Ahmedabad Today — Compare 12+ Jewellers">
+    <meta name="twitter:description"  content="Compare 22K &amp; 24K gold rates across verified Ahmedabad jewellers. Live MCX prices, find the cheapest rate.">
     <meta name="twitter:image"        content="https://sonatoday.com/api/og-image.png">
 
     <!-- Fonts (preconnect for LCP; render-blocking sheet still loaded below) -->
@@ -45,6 +45,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <script src="/lang.js"></script>
+    <style>
+      .lang-sw{display:inline-flex;gap:2px;background:var(--navy3,#1a1a2e);border:1px solid var(--acc-border,rgba(160,124,59,.15));border-radius:4px;padding:2px;margin-left:6px}
+      .lang-btn{background:transparent;border:0;color:var(--muted,#8a8a8a);font-size:11px;font-weight:600;padding:3px 7px;border-radius:3px;cursor:pointer;font-family:inherit;letter-spacing:.04em}
+      .lang-btn.active{background:var(--acc,#a07c3b);color:#fff}
+      .lang-btn:hover{color:var(--white,#f5f2ea)}
+    </style>
 
     <!-- Structured data: site + organisation. Helps Google build the
          knowledge panel and enables Sitelinks-style search box. -->
@@ -83,6 +90,15 @@
 </head>
 <body>
 
+    <!-- Loading splash (hides once page fully loads) -->
+    <div id="splash" style="position:fixed;inset:0;z-index:9999;background:#f5f2ea;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'DM Sans',system-ui,sans-serif">
+      <div style="font-size:28px;font-weight:700;color:#1a1a2e;letter-spacing:-.02em">Sona<span style="color:#a07c3b;font-style:italic">today</span></div>
+      <div style="margin-top:12px;width:48px;height:3px;background:#e8e3d8;border-radius:2px;overflow:hidden"><div style="width:100%;height:100%;background:#a07c3b;animation:splashBar 1.2s ease-in-out infinite"></div></div>
+      <div style="margin-top:16px;font-size:12px;color:#8a8579;letter-spacing:.06em">LOADING LIVE RATES...</div>
+    </div>
+    <style>@keyframes splashBar{0%{transform:translateX(-100%)}50%{transform:translateX(0)}100%{transform:translateX(100%)}}</style>
+    <script>window.addEventListener('load',()=>{const s=document.getElementById('splash');if(s){s.style.transition='opacity .3s';s.style.opacity='0';setTimeout(()=>s.remove(),350)}})</script>
+
     <div class="view active" id="view-public">
 
         <!-- ═══════════════ EDITORIAL HEADER ═══════════════ -->
@@ -93,10 +109,10 @@
                     <div class="ed-brand-sub" id="metalWord">The honest table · Live MCX</div>
                 </div>
                 <nav class="ed-nav">
-                    <a href="#rates" class="ed-nav-link ed-nav-active">Rates</a>
-                    <a href="compare.html" class="ed-nav-link">Compare</a>
-                    <a href="#trust" class="ed-nav-link">Jewellers</a>
-                    <a href="my-alerts.html" class="ed-nav-link">Alerts</a>
+                    <a href="#rates" class="ed-nav-link ed-nav-active" data-t="rates">Rates</a>
+                    <a href="compare.html" class="ed-nav-link" data-t="compare">Compare</a>
+                    <a href="#trust" class="ed-nav-link" data-t="jewellers">Jewellers</a>
+                    <a href="my-alerts.html" class="ed-nav-link" data-t="alerts">Alerts</a>
                 </nav>
                 <div class="ed-header-r">
                     <span class="ed-live">
@@ -106,7 +122,12 @@
                     <span class="hdr-date" id="hdrDate"></span>
                     <button class="btn btn-sm" id="themeToggle" onclick="toggleTheme()" title="Toggle light / dark mode">🌙</button>
                     <button class="btn btn-sm" onclick="openCalc()" title="Price calculator">Calculator</button>
-                    <a class="btn btn-sm ed-cta-link" href="jeweller-login.html">Jeweller sign in</a>
+                    <a class="btn btn-sm ed-cta-link" href="jeweller-login.html" data-t="signIn">Jeweller sign in</a>
+                    <div class="lang-sw">
+                      <button class="lang-btn active" data-lang="en" onclick="setLang('en')">EN</button>
+                      <button class="lang-btn" data-lang="hi" onclick="setLang('hi')">हिं</button>
+                      <button class="lang-btn" data-lang="gu" onclick="setLang('gu')">ગુ</button>
+                    </div>
                 </div>
             </div>
             <!-- SVG logo hidden but preserved for legacy JS references -->
@@ -116,24 +137,24 @@
         <!-- ═══════════════ METAL TOGGLE (quiet) ═══════════════ -->
         <div class="metal-bar" id="metalBar">
             <div class="metal-bar-inner">
-                <span class="m-lbl m-gold" id="lblGold">Gold</span>
+                <span class="m-lbl m-gold" id="lblGold" data-t="gold">Gold</span>
                 <div class="toggle-wrap" onclick="toggleMetal()" title="Switch Gold / Silver">
                     <div class="toggle-track"><div class="toggle-thumb"></div></div>
                 </div>
-                <span class="m-lbl m-silver" id="lblSilver">Silver</span>
-                <span class="m-mode" id="mMode">Viewing gold rates</span>
+                <span class="m-lbl m-silver" id="lblSilver" data-t="silver">Silver</span>
+                <span class="m-mode" id="mMode" data-t="viewingGold">Viewing gold rates</span>
             </div>
         </div>
 
         <!-- ═══════════════ EDITORIAL HERO ═══════════════ -->
         <section class="ed-hero" id="rates">
             <div class="ed-hero-l">
-                <div class="ed-eyebrow" id="greetingMsg">TODAY'S RATE, WITHOUT THE MARKUP</div>
-                <h1 class="ed-h1">Know the honest<br>price of gold<br>before you buy.</h1>
-                <p class="ed-lede">Twelve of Ahmedabad's most trusted jewellers, one live comparison. Sorted by the cheapest, honest price — updated straight from MCX every minute.</p>
+                <div class="ed-eyebrow" id="greetingMsg" data-t="heroEyebrow">TODAY'S RATE, WITHOUT THE MARKUP</div>
+                <h1 class="ed-h1" data-t="heroH1">Know the honest<br>price of gold<br>before you buy.</h1>
+                <p class="ed-lede" data-t="heroLede">Twelve of Ahmedabad's most trusted jewellers, one live comparison. Sorted by the cheapest, honest price — updated straight from MCX every minute.</p>
                 <div class="ed-hero-actions">
-                    <a href="#rates-table" class="ed-btn-primary">Compare rates ↓</a>
-                    <a href="#trust" class="ed-btn-link">How it works</a>
+                    <a href="#rates-table" class="ed-btn-primary" data-t="compareRates">Compare rates ↓</a>
+                    <a href="#trust" class="ed-btn-link" data-t="howItWorks">How it works</a>
                 </div>
             </div>
             <aside class="ed-price-card">
@@ -167,11 +188,11 @@
 
         <!-- ═══════════════ STATS STRIP ═══════════════ -->
         <div class="ed-stats">
-            <div class="sc"><div class="sc-val" id="stLow">—</div><div class="sc-lbl">Cheapest / 10g</div></div>
-            <div class="sc"><div class="sc-val" id="stHigh">—</div><div class="sc-lbl">Highest / 10g</div></div>
-            <div class="sc"><div class="sc-val" id="stAvg">—</div><div class="sc-lbl">Average / 10g</div></div>
-            <div class="sc"><div class="sc-val" id="stCount">12</div><div class="sc-lbl">Verified jewellers</div></div>
-            <button class="refresh-btn" onclick="refreshRates()" style="margin-left:auto"><span class="spin" id="spinIcon">↻</span> Refresh</button>
+            <div class="sc"><div class="sc-val" id="stLow">—</div><div class="sc-lbl" data-t="cheapest">Cheapest / 10g</div></div>
+            <div class="sc"><div class="sc-val" id="stHigh">—</div><div class="sc-lbl" data-t="highest">Highest / 10g</div></div>
+            <div class="sc"><div class="sc-val" id="stAvg">—</div><div class="sc-lbl" data-t="average">Average / 10g</div></div>
+            <div class="sc"><div class="sc-val" id="stCount">12</div><div class="sc-lbl" data-t="verifiedJewellers">Verified jewellers</div></div>
+            <button class="refresh-btn" onclick="refreshRates()" style="margin-left:auto"><span class="spin" id="spinIcon">↻</span> <span data-t="refresh">Refresh</span></button>
         </div>
 
         <!-- ═══════════════ SECTION 02 HEADER ═══════════════ -->
@@ -703,6 +724,7 @@
             document.getElementById(id)?.addEventListener('change', _runCalc);
         });
         window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCalc(); });
+        if (typeof applyLang === 'function') applyLang();
     </script>
 </body>
 </html>
