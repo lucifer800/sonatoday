@@ -267,7 +267,10 @@ if (MAINTENANCE_MODE) {
     setHeaders: (res, filePath) => {
       const ext = path.extname(filePath).toLowerCase();
       if (['.css', '.js'].includes(ext)) {
-        res.set('Cache-Control', 'public, max-age=600, stale-while-revalidate=86400');
+        // Revalidate every load via ETag: a new deploy is picked up
+        // immediately; unchanged files return a cheap 304. Avoids the
+        // old stale-while-revalidate window that served stale CSS for 24h.
+        res.set('Cache-Control', 'no-cache');
       } else if (['.png', '.jpg', '.jpeg', '.webp', '.avif', '.svg', '.ico', '.woff2', '.woff'].includes(ext)) {
         res.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
       } else if (['.json', '.webmanifest'].includes(ext)) {
