@@ -80,6 +80,7 @@ body::before, body::after { display: none !important; }
   background: var(--white); color: var(--navy);
   font-size: 10px; font-weight: 500; letter-spacing: .28em; text-transform: uppercase;
   padding: 0 18px; height: 100%; display: flex; align-items: center; white-space: nowrap; flex-shrink: 0;
+  position: relative; z-index: 2;
 }
 .ticker-track { display: flex; animation: tick 40s linear infinite; white-space: nowrap; }
 .t-item { font-family: var(--fb); font-size: 12.5px; color: var(--muted); padding: 0 1.75rem; display: flex; align-items: center; gap: .5rem; }
@@ -785,6 +786,9 @@ td a:hover { border-color: var(--acc); }
   .stat-cards .sc { font-size: 12px; }
   .stat-cards .sc .sc-val { font-size: 18px; }
   .srch-wrap { min-width: 140px; }
+  /* Scrolling MCX marquee is cramped and redundant on phones — the price
+     card, stats strip and full table already carry these numbers. */
+  .ticker-bar { display: none; }
 }
 @media print {
   .metal-bar, .ticker-bar, header, .ctrls, .filter-bar, .foot, .alert-section { display: none !important; }
