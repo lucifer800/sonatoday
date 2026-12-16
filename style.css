@@ -785,6 +785,29 @@ td a:hover { border-color: var(--acc); }
   .stat-cards { gap: .5rem; flex-wrap: wrap; }
   .stat-cards .sc { font-size: 12px; }
   .stat-cards .sc .sc-val { font-size: 18px; }
+  /* Stats strip: real markup uses .ed-stats, not .stat-cards. On phones the
+     4 cards + Refresh button overflowed in one non-wrapping row (~551px),
+     which forced the whole page to zoom out. Lay them out 2x2 instead. */
+  .ed-stats {
+    flex-wrap: wrap;
+    padding: 1.25rem 4%;
+    gap: .75rem 0;
+  }
+  .ed-stats .sc {
+    flex: 0 0 50%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: .35rem 0;
+  }
+  .ed-stats .sc:nth-child(odd) { padding-right: 1rem; border-left: none; padding-left: 0; }
+  .ed-stats .sc:nth-child(even) { padding-left: 1rem; border-left: 1px solid var(--acc-border); }
+  .ed-stats .sc .sc-val { font-size: 19px; }
+  .ed-stats .refresh-btn {
+    margin-left: 0 !important;
+    margin-top: .5rem;
+    flex: 1 0 100%;
+    justify-content: center;
+  }
   .srch-wrap { min-width: 140px; }
   /* Scrolling MCX marquee is cramped and redundant on phones — the price
      card, stats strip and full table already carry these numbers. */
